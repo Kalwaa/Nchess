@@ -1,71 +1,350 @@
 <!doctype html>
-<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Échecs entre potes</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#111827;color:#f8fafc;font:16px system-ui;display:grid;place-items:center;min-height:100vh;padding:18px}
-main{width:min(94vw,560px)}h1{text-align:center;margin:0 0 12px}.panel{background:#1f2937;padding:12px;border-radius:12px;margin-bottom:12px}
-input,button{font:inherit;border:0;border-radius:8px;padding:10px;margin:3px}input{width:145px}button{cursor:pointer;background:#60a5fa;color:#08111f;font-weight:700}button.alt{background:#374151;color:white}#board{display:grid;grid-template-columns:repeat(8,1fr);border:5px solid #374151;border-radius:8px;overflow:hidden}
-.sq{aspect-ratio:1;display:grid;place-items:center;font-size:clamp(25px,8vw,48px);cursor:pointer;position:relative;user-select:none}.light{background:#f0d9b5;color:#111}.dark{background:#b58863;color:#111}.sel{outline:4px solid #facc15;outline-offset:-4px}.hint:after{content:"";width:22%;height:22%;border-radius:50%;background:#166534aa;position:absolute}.piece{z-index:1}.status{text-align:center;margin:12px 0;font-weight:700}.small{font-size:13px;color:#cbd5e1}#cheat{display:none;background:#312e81;padding:10px;border-radius:8px;margin-top:10px;overflow-wrap:anywhere}
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #111827; color: #f8fafc;
+    font: 15px system-ui, -apple-system, sans-serif;
+    display: grid; place-items: center; min-height: 100vh; padding: 16px;
+  }
+  main { width: min(96vw, 560px); }
+  h1 { text-align: center; margin: 0 0 12px; font-size: 1.6rem; }
+  .panel {
+    background: #1f2937; padding: 12px; border-radius: 12px;
+    margin-bottom: 12px; border: 1px solid #374151;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  input, button, select {
+    font: inherit; border: 0; border-radius: 8px; padding: 8px 12px;
+  }
+  input { background: #111827; color: #f8fafc; border: 1px solid #374151; width: 130px; text-align: center; letter-spacing: 2px; font-weight: 700; }
+  button { cursor: pointer; background: #60a5fa; color: #08111f; font-weight: 700; transition: .15s; }
+  button:hover { filter: brightness(1.1); }
+  button.alt { background: #374151; color: #f8fafc; }
+  button.danger { background: #ef4444; color: white; }
+  button.active { outline: 2px solid #facc15; background: #4f46e5; color: white; }
+
+  #board {
+    display: grid; grid-template-columns: repeat(8, 1fr);
+    border: 5px solid #374151; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 12px 30px #0006;
+  }
+  .sq {
+    aspect-ratio: 1; display: grid; place-items: center;
+    font-size: clamp(24px, 8vw, 48px); cursor: pointer;
+    position: relative; user-select: none;
+  }
+  .light { background: #f0d9b5; color: #111; }
+  .dark { background: #b58863; color: #111; }
+  .sel { outline: 4px solid #facc15; outline-offset: -4px; z-index: 2; }
+  .hint:after {
+    content: ""; width: 24%; height: 24%; border-radius: 50%;
+    background: #166534aa; position: absolute;
+  }
+  .piece { z-index: 1; line-height: 1; }
+  .status { text-align: center; margin: 12px 0 8px; font-weight: 700; font-size: 1.05rem; }
+  .small { font-size: 13px; color: #94a3b8; }
+  #history {
+    max-height: 90px; overflow-y: auto; background: #111827;
+    padding: 8px; border-radius: 8px; margin-top: 8px;
+    font-family: ui-monospace, monospace; font-size: 13px; color: #e2e8f0;
+  }
+  #cheat {
+    display: none; background: #1e1b4b; border: 1px solid #6366f1;
+    padding: 12px; border-radius: 12px; margin-top: 12px;
+  }
+  #cheat h3 { margin: 0 0 8px; font-size: 0.95rem; color: #a5b4fc; }
+  .pin-badge {
+    background: #0f172a; color: #facc15; padding: 6px 10px;
+    border-radius: 8px; font-weight: 800; letter-spacing: 3px;
+  }
 </style>
-<main><h1>♟ Échecs entre potes</h1>
-<div class="panel"><div><button id="host">Créer un salon</button> <span id="code">—</span></div>
-<div style="margin-top:8px"><input id="room" placeholder="Code du pote"><button id="join">Rejoindre</button></div><div class="small" id="net">Crée un salon puis envoie le code à ton pote.</div></div>
-<div id="board"></div><div class="status" id="status">En attente d'une partie…</div>
-<div style="text-align:center"><button class="alt" id="reset">Nouvelle partie</button></div>
-<div id="cheat" class="small"></div><p class="small">Blanc en bas. Le créateur joue les blancs, l'invité les noirs.</p></main>
+
+<main>
+  <h1>♟ Échecs entre potes</h1>
+
+  <!-- Connexion / Salon privé -->
+  <div class="panel">
+    <div class="row" style="justify-content:space-between">
+      <div class="row">
+        <button id="host">Créer un salon</button>
+        <span id="code" class="pin-badge">----</span>
+      </div>
+      <div class="row">
+        <input id="room" maxlength="4" placeholder="PIN 4 chiffres" inputmode="numeric">
+        <button id="join">Rejoindre</button>
+      </div>
+    </div>
+    <div class="small" id="net" style="margin-top:8px">Crée un salon pour obtenir un PIN à 4 chiffres à envoyer à ton pote.</div>
+  </div>
+
+  <!-- Échiquier -->
+  <div id="board"></div>
+  <div class="status" id="status">En attente d'une partie…</div>
+
+  <!-- Contrôles -->
+  <div class="row" style="justify-content:center; margin-bottom:10px">
+    <button class="alt" id="flip">⇅ Retourner</button>
+    <button class="alt" id="undo">↶ Annuler</button>
+    <button class="alt" id="reset">↻ Nouvelle partie</button>
+  </div>
+
+  <!-- Historique -->
+  <div class="panel">
+    <div class="small"><strong>Historique des coups</strong></div>
+    <div id="history">Aucun coup joué.</div>
+  </div>
+
+  <!-- Panneau de cheats secret (CTRL + SHIFT + H) -->
+  <div id="cheat">
+    <h3>🕵️ Panneau secret (synchronisé pour les 2 joueurs)</h3>
+    <div class="row" style="margin-bottom:8px">
+      <button id="mode-move" class="alt">Déplacement libre</button>
+      <button id="mode-del" class="danger">Supprimer une pièce</button>
+      <button id="switch-turn" class="alt">Changer le tour</button>
+    </div>
+    <div class="row" style="margin-bottom:8px">
+      <span class="small">Transformer la case sélectionnée en :</span>
+      <select id="promo-type" style="background:#111827;color:#fff;border:1px solid #4338ca">
+        <option value="q">Reine (♕)</option>
+        <option value="r">Tour (♖)</option>
+        <option value="b">Fou (♗)</option>
+        <option value="n">Cavalier (♘)</option>
+        <option value="k">Roi (♔)</option>
+      </select>
+      <button id="do-promo">Appliquer</button>
+    </div>
+    <div class="small" id="cheat-info">Sélectionne une action ou clique sur l'échiquier.</div>
+  </div>
+</main>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-const $=id=>document.getElementById(id), game=new Chess(), board=$("board");
-const glyph={w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},b:{k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"}};
-let peer,conn,role="",selected=null,lastFen=game.fen(),cheat=false;
-function say(t){$("net").textContent=t}
-function send(){if(conn&&conn.open)conn.send({fen:game.fen()})}
-function draw(){
- board.innerHTML="";let a=game.board();
- a.forEach((row,r)=>row.forEach((piece,c)=>{
-  let s=document.createElement("div"),sq="abcdefgh"[c]+(8-r);
-  s.className="sq "+((r+c)%2?"dark":"light")+(selected===sq?" sel":"");
-  s.dataset.sq=sq;s.innerHTML=piece?'<span class="piece">'+glyph[piece.color][piece.type]+"</span>":"";
-  if(selected&&game.moves({square:selected,verbose:true}).some(m=>m.to===sq))s.classList.add("hint");
-  s.onclick=()=>click(sq);board.appendChild(s);
- }));
- let msg=game.in_checkmate()?"Échec et mat ! "+(game.turn()==="w"?"Noir":"Blanc")+" gagne.":game.in_draw()?"Partie nulle.":(game.turn()==="w"?"Aux blancs":"Aux noirs")+(game.in_check()?" — ÉCHEC":"");
- $("status").textContent=msg+(role?(game.turn()===role?" · À toi":" · À ton pote"):"");
- if(cheat)showCheat();
-}
-function click(sq){
- if(!role||game.game_over()||game.turn()!==role)return;
- let piece=game.get(sq);
- if(selected){
-  let m=game.move({from:selected,to:sq,promotion:"q"});
-  if(m){selected=null;lastFen=game.fen();send();draw();return}
- }
- selected=piece&&piece.color===role?sq:null;draw();
-}
-function showCheat(){
- let moves=game.moves({verbose:true}).map(m=>m.from+" → "+m.to+(m.promotion?"="+m.promotion:""));
- $("cheat").style.display="block";$("cheat").textContent="AIDE SECRÈTE — coups légaux : "+(moves.join(" · ")||"aucun");
-}
-$("host").onclick=()=>{
- if(peer)peer.destroy();role="w";peer=new Peer();
- peer.on("open",id=>{$("code").textContent="Code : "+id;say("Envoie ce code à ton pote. Tu joues les blancs.")});
- peer.on("connection",c=>{if(conn)conn.close();conn=c;wire();});
- peer.on("error",e=>say("Connexion impossible : "+e.type));
+const $ = id => document.getElementById(id);
+const game = new Chess();
+const board = $("board");
+const glyph = {
+  w: { k:"♔", q:"♕", r:"♖", b:"♗", n:"♘", p:"♙" },
+  b: { k:"♚", q:"♛", r:"♜", b:"♝", n:"♞", p:"♟" }
 };
-$("join").onclick=()=>{
- let id=$("room").value.trim();if(!id)return say("Entre le code du salon.");
- if(peer)peer.destroy();role="b";peer=new Peer();
- peer.on("open",()=>{conn=peer.connect(id);wire()});
- peer.on("error",e=>say("Connexion impossible : "+e.type));
-};
-function wire(){
- conn.on("open",()=>{say("Connecté ! La partie commence.");if(role==="w")send();else conn.send({hello:true})});
- conn.on("data",d=>{if(d.fen){game.load(d.fen);selected=null;draw()}});
- conn.on("close",()=>say("Connexion fermée."));
- draw();
+const PREFIX = "echecs-potes-pin-";
+
+let peer, conn, role = "", selected = null, flipped = false;
+let cheatOpen = false, cheatMode = null; // null | "move" | "del"
+let fenHistory = [game.fen()];
+
+function say(t) { $("net").textContent = t; }
+function sendState() {
+  if (conn && conn.open) {
+    conn.send({ fen: game.fen(), history: game.history(), fenHistory });
+  }
 }
-$("reset").onclick=()=>{if(role!=="w")return say("Seul le créateur peut relancer la partie.");game.reset();lastFen=game.fen();send();draw()};
-document.addEventListener("keydown",e=>{if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==="h"){cheat=!cheat;$("cheat").style.display=cheat?"block":"none";if(cheat)showCheat()}});
+
+function draw() {
+  board.innerHTML = "";
+  const a = game.board();
+  const rows = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+  const cols = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+
+  for (const r of rows) {
+    for (const c of cols) {
+      const piece = a[r][c];
+      const sq = "abcdefgh"[c] + (8 - r);
+      const s = document.createElement("div");
+      s.className = "sq " + ((r + c) % 2 ? "dark" : "light") + (selected === sq ? " sel" : "");
+      s.innerHTML = piece ? `<span class="piece">${glyph[piece.color][piece.type]}</span>` : "";
+      if (!cheatMode && selected && game.moves({ square: selected, verbose: true }).some(m => m.to === sq)) {
+        s.classList.add("hint");
+      }
+      s.onclick = () => onSquareClick(sq);
+      board.appendChild(s);
+    }
+  }
+
+  let msg = game.in_checkmate()
+    ? "Échec et mat ! " + (game.turn() === "w" ? "Noirs" : "Blancs") + " gagnent."
+    : game.in_draw()
+    ? "Partie nulle."
+    : (game.turn() === "w" ? "Aux blancs" : "Aux noirs") + (game.in_check() ? " — ÉCHEC" : "");
+  $("status").textContent = msg + (role ? (game.turn() === role ? " · À toi" : " · À ton pote") : "");
+
+  // Historique
+  const hist = game.history();
+  if (!hist.length) {
+    $("history").textContent = "Aucun coup joué.";
+  } else {
+    let lines = [];
+    for (let i = 0; i < hist.length; i += 2) {
+      lines.push(`${i/2 + 1}. ${hist[i]} ${hist[i+1] || ""}`);
+    }
+    $("history").textContent = lines.join("   ");
+    $("history").scrollTop = $("history").scrollHeight;
+  }
+}
+
+function onSquareClick(sq) {
+  // Mode cheat : suppression
+  if (cheatMode === "del") {
+    if (game.get(sq)) {
+      game.remove(sq);
+      fenHistory.push(game.fen());
+      selected = null;
+      sendState(); draw();
+    }
+    return;
+  }
+
+  // Mode cheat : déplacement libre
+  if (cheatMode === "move") {
+    if (selected) {
+      if (selected !== sq) {
+        const p = game.get(selected);
+        if (p) {
+          game.remove(selected);
+          game.put(p, sq);
+          fenHistory.push(game.fen());
+          selected = null;
+          sendState(); draw();
+          return;
+        }
+      }
+      selected = null; draw();
+    } else if (game.get(sq)) {
+      selected = sq; draw();
+    }
+    return;
+  }
+
+  // Jeu normal
+  if (!role || game.game_over() || game.turn() !== role) return;
+  const piece = game.get(sq);
+  if (selected) {
+    const m = game.move({ from: selected, to: sq, promotion: "q" });
+    if (m) {
+      selected = null;
+      fenHistory.push(game.fen());
+      sendState(); draw();
+      return;
+    }
+  }
+  selected = (piece && piece.color === role) ? sq : null;
+  draw();
+}
+
+// Création / Connexion salon avec PIN 4 chiffres
+$("host").onclick = () => {
+  if (peer) peer.destroy();
+  const pin = String(Math.floor(1000 + Math.random() * 9000));
+  role = "w"; flipped = false;
+  peer = new Peer(PREFIX + pin);
+  peer.on("open", () => {
+    $("code").textContent = pin;
+    say(`Salon créé ! Envoie le PIN ${pin} à ton pote. Tu joues les blancs.`);
+  });
+  peer.on("connection", c => {
+    if (conn) conn.close();
+    conn = c; wire();
+  });
+  peer.on("error", e => say("Erreur : " + e.type + " (réessaie pour un autre PIN)"));
+};
+
+$("join").onclick = () => {
+  const pin = $("room").value.trim();
+  if (!/^\d{4}$/.test(pin)) return say("Entre un PIN valide à 4 chiffres.");
+  if (peer) peer.destroy();
+  role = "b"; flipped = true;
+  peer = new Peer();
+  peer.on("open", () => {
+    conn = peer.connect(PREFIX + pin);
+    wire();
+  });
+  peer.on("error", e => say("Connexion impossible : " + e.type));
+};
+
+function wire() {
+  conn.on("open", () => {
+    say("Connecté ! La partie commence.");
+    if (role === "w") sendState();
+    else conn.send({ hello: true });
+  });
+  conn.on("data", d => {
+    if (d.fen) {
+      game.load(d.fen);
+      if (d.fenHistory) fenHistory = d.fenHistory;
+      selected = null;
+      draw();
+    }
+  });
+  conn.on("close", () => say("Connexion fermée."));
+  draw();
+}
+
+// Contrôles
+$("flip").onclick = () => { flipped = !flipped; draw(); };
+
+$("undo").onclick = () => {
+  if (fenHistory.length <= 1) return;
+  fenHistory.pop();
+  game.load(fenHistory[fenHistory.length - 1]);
+  selected = null;
+  sendState(); draw();
+};
+
+$("reset").onclick = () => {
+  game.reset();
+  fenHistory = [game.fen()];
+  selected = null;
+  sendState(); draw();
+};
+
+// Cheats secrets : CTRL + SHIFT + H
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "h") {
+    e.preventDefault();
+    cheatOpen = !cheatOpen;
+    $("cheat").style.display = cheatOpen ? "block" : "none";
+    if (!cheatOpen) setCheatMode(null);
+  }
+});
+
+function setCheatMode(mode) {
+  cheatMode = cheatMode === mode ? null : mode;
+  $("mode-move").classList.toggle("active", cheatMode === "move");
+  $("mode-del").classList.toggle("active", cheatMode === "del");
+  $("cheat-info").textContent =
+    cheatMode === "move" ? "Mode déplacement libre actif : clique une pièce puis sa destination." :
+    cheatMode === "del" ? "Mode suppression actif : clique sur une pièce pour la retirer." :
+    "Sélectionne une action ou clique sur l'échiquier.";
+  draw();
+}
+
+$("mode-move").onclick = () => setCheatMode("move");
+$("mode-del").onclick = () => setCheatMode("del");
+
+$("switch-turn").onclick = () => {
+  const parts = game.fen().split(" ");
+  parts[1] = parts[1] === "w" ? "b" : "w";
+  game.load(parts.join(" "));
+  fenHistory.push(game.fen());
+  sendState(); draw();
+};
+
+$("do-promo").onclick = () => {
+  if (!selected) return ($("cheat-info").textContent = "Clique d'abord sur une pièce sur l'échiquier.");
+  const p = game.get(selected);
+  if (!p) return ($("cheat-info").textContent = "Aucune pièce sur cette case.");
+  const type = $("promo-type").value;
+  game.remove(selected);
+  game.put({ type, color: p.color }, selected);
+  fenHistory.push(game.fen());
+  sendState(); draw();
+  $("cheat-info").textContent = `Pièce en ${selected} transformée !`;
+};
+
 draw();
-</script></html>
+</script>
+</html>
