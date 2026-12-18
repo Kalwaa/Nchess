@@ -1,350 +1,1070 @@
-<!doctype html>
-<html lang="fr">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Échecs entre potes</title>
-<style>
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: #111827; color: #f8fafc;
-    font: 15px system-ui, -apple-system, sans-serif;
-    display: grid; place-items: center; min-height: 100vh; padding: 16px;
-  }
-  main { width: min(96vw, 560px); }
-  h1 { text-align: center; margin: 0 0 12px; font-size: 1.6rem; }
-  .panel {
-    background: #1f2937; padding: 12px; border-radius: 12px;
-    margin-bottom: 12px; border: 1px solid #374151;
-  }
-  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  input, button, select {
-    font: inherit; border: 0; border-radius: 8px; padding: 8px 12px;
-  }
-  input { background: #111827; color: #f8fafc; border: 1px solid #374151; width: 130px; text-align: center; letter-spacing: 2px; font-weight: 700; }
-  button { cursor: pointer; background: #60a5fa; color: #08111f; font-weight: 700; transition: .15s; }
-  button:hover { filter: brightness(1.1); }
-  button.alt { background: #374151; color: #f8fafc; }
-  button.danger { background: #ef4444; color: white; }
-  button.active { outline: 2px solid #facc15; background: #4f46e5; color: white; }
-
-  #board {
-    display: grid; grid-template-columns: repeat(8, 1fr);
-    border: 5px solid #374151; border-radius: 10px; overflow: hidden;
-    box-shadow: 0 12px 30px #0006;
-  }
-  .sq {
-    aspect-ratio: 1; display: grid; place-items: center;
-    font-size: clamp(24px, 8vw, 48px); cursor: pointer;
-    position: relative; user-select: none;
-  }
-  .light { background: #f0d9b5; color: #111; }
-  .dark { background: #b58863; color: #111; }
-  .sel { outline: 4px solid #facc15; outline-offset: -4px; z-index: 2; }
-  .hint:after {
-    content: ""; width: 24%; height: 24%; border-radius: 50%;
-    background: #166534aa; position: absolute;
-  }
-  .piece { z-index: 1; line-height: 1; }
-  .status { text-align: center; margin: 12px 0 8px; font-weight: 700; font-size: 1.05rem; }
-  .small { font-size: 13px; color: #94a3b8; }
-  #history {
-    max-height: 90px; overflow-y: auto; background: #111827;
-    padding: 8px; border-radius: 8px; margin-top: 8px;
-    font-family: ui-monospace, monospace; font-size: 13px; color: #e2e8f0;
-  }
-  #cheat {
-    display: none; background: #1e1b4b; border: 1px solid #6366f1;
-    padding: 12px; border-radius: 12px; margin-top: 12px;
-  }
-  #cheat h3 { margin: 0 0 8px; font-size: 0.95rem; color: #a5b4fc; }
-  .pin-badge {
-    background: #0f172a; color: #facc15; padding: 6px 10px;
-    border-radius: 8px; font-weight: 800; letter-spacing: 3px;
-  }
-</style>
-
-<main>
-  <h1>♟ Échecs entre potes</h1>
-
-  <!-- Connexion / Salon privé -->
-  <div class="panel">
-    <div class="row" style="justify-content:space-between">
-      <div class="row">
-        <button id="host">Créer un salon</button>
-        <span id="code" class="pin-badge">----</span>
-      </div>
-      <div class="row">
-        <input id="room" maxlength="4" placeholder="PIN 4 chiffres" inputmode="numeric">
-        <button id="join">Rejoindre</button>
-      </div>
-    </div>
-    <div class="small" id="net" style="margin-top:8px">Crée un salon pour obtenir un PIN à 4 chiffres à envoyer à ton pote.</div>
-  </div>
-
-  <!-- Échiquier -->
-  <div id="board"></div>
-  <div class="status" id="status">En attente d'une partie…</div>
-
-  <!-- Contrôles -->
-  <div class="row" style="justify-content:center; margin-bottom:10px">
-    <button class="alt" id="flip">⇅ Retourner</button>
-    <button class="alt" id="undo">↶ Annuler</button>
-    <button class="alt" id="reset">↻ Nouvelle partie</button>
-  </div>
-
-  <!-- Historique -->
-  <div class="panel">
-    <div class="small"><strong>Historique des coups</strong></div>
-    <div id="history">Aucun coup joué.</div>
-  </div>
-
-  <!-- Panneau de cheats secret (CTRL + SHIFT + H) -->
-  <div id="cheat">
-    <h3>🕵️ Panneau secret (synchronisé pour les 2 joueurs)</h3>
-    <div class="row" style="margin-bottom:8px">
-      <button id="mode-move" class="alt">Déplacement libre</button>
-      <button id="mode-del" class="danger">Supprimer une pièce</button>
-      <button id="switch-turn" class="alt">Changer le tour</button>
-    </div>
-    <div class="row" style="margin-bottom:8px">
-      <span class="small">Transformer la case sélectionnée en :</span>
-      <select id="promo-type" style="background:#111827;color:#fff;border:1px solid #4338ca">
-        <option value="q">Reine (♕)</option>
-        <option value="r">Tour (♖)</option>
-        <option value="b">Fou (♗)</option>
-        <option value="n">Cavalier (♘)</option>
-        <option value="k">Roi (♔)</option>
-      </select>
-      <button id="do-promo">Appliquer</button>
-    </div>
-    <div class="small" id="cheat-info">Sélectionne une action ou clique sur l'échiquier.</div>
-  </div>
-</main>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-<script>
-const $ = id => document.getElementById(id);
-const game = new Chess();
-const board = $("board");
-const glyph = {
-  w: { k:"♔", q:"♕", r:"♖", b:"♗", n:"♘", p:"♙" },
-  b: { k:"♚", q:"♛", r:"♜", b:"♝", n:"♞", p:"♟" }
-};
-const PREFIX = "echecs-potes-pin-";
-
-let peer, conn, role = "", selected = null, flipped = false;
-let cheatOpen = false, cheatMode = null; // null | "move" | "del"
-let fenHistory = [game.fen()];
-
-function say(t) { $("net").textContent = t; }
-function sendState() {
-  if (conn && conn.open) {
-    conn.send({ fen: game.fen(), history: game.history(), fenHistory });
-  }
-}
-
-function draw() {
-  board.innerHTML = "";
-  const a = game.board();
-  const rows = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
-  const cols = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
-
-  for (const r of rows) {
-    for (const c of cols) {
-      const piece = a[r][c];
-      const sq = "abcdefgh"[c] + (8 - r);
-      const s = document.createElement("div");
-      s.className = "sq " + ((r + c) % 2 ? "dark" : "light") + (selected === sq ? " sel" : "");
-      s.innerHTML = piece ? `<span class="piece">${glyph[piece.color][piece.type]}</span>` : "";
-      if (!cheatMode && selected && game.moves({ square: selected, verbose: true }).some(m => m.to === sq)) {
-        s.classList.add("hint");
-      }
-      s.onclick = () => onSquareClick(sq);
-      board.appendChild(s);
-    }
-  }
-
-  let msg = game.in_checkmate()
-    ? "Échec et mat ! " + (game.turn() === "w" ? "Noirs" : "Blancs") + " gagnent."
-    : game.in_draw()
-    ? "Partie nulle."
-    : (game.turn() === "w" ? "Aux blancs" : "Aux noirs") + (game.in_check() ? " — ÉCHEC" : "");
-  $("status").textContent = msg + (role ? (game.turn() === role ? " · À toi" : " · À ton pote") : "");
-
-  // Historique
-  const hist = game.history();
-  if (!hist.length) {
-    $("history").textContent = "Aucun coup joué.";
-  } else {
-    let lines = [];
-    for (let i = 0; i < hist.length; i += 2) {
-      lines.push(`${i/2 + 1}. ${hist[i]} ${hist[i+1] || ""}`);
-    }
-    $("history").textContent = lines.join("   ");
-    $("history").scrollTop = $("history").scrollHeight;
-  }
-}
-
-function onSquareClick(sq) {
-  // Mode cheat : suppression
-  if (cheatMode === "del") {
-    if (game.get(sq)) {
-      game.remove(sq);
-      fenHistory.push(game.fen());
-      selected = null;
-      sendState(); draw();
-    }
-    return;
-  }
-
-  // Mode cheat : déplacement libre
-  if (cheatMode === "move") {
-    if (selected) {
-      if (selected !== sq) {
-        const p = game.get(selected);
-        if (p) {
-          game.remove(selected);
-          game.put(p, sq);
-          fenHistory.push(game.fen());
-          selected = null;
-          sendState(); draw();
-          return;
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Échecs entre potes</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            boardLight: '#f0d9b5',
+            boardDark: '#b58863',
+          }
         }
       }
-      selected = null; draw();
-    } else if (game.get(sq)) {
-      selected = sq; draw();
     }
-    return;
-  }
-
-  // Jeu normal
-  if (!role || game.game_over() || game.turn() !== role) return;
-  const piece = game.get(sq);
-  if (selected) {
-    const m = game.move({ from: selected, to: sq, promotion: "q" });
-    if (m) {
-      selected = null;
-      fenHistory.push(game.fen());
-      sendState(); draw();
-      return;
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      background: radial-gradient(circle at top left, #1e293b 0%, #0f172a 50%, #090d16 100%);
+      color: #f1f5f9;
+      min-height: 100vh;
+      overflow-x: hidden;
     }
-  }
-  selected = (piece && piece.color === role) ? sq : null;
-  draw();
-}
 
-// Création / Connexion salon avec PIN 4 chiffres
-$("host").onclick = () => {
-  if (peer) peer.destroy();
-  const pin = String(Math.floor(1000 + Math.random() * 9000));
-  role = "w"; flipped = false;
-  peer = new Peer(PREFIX + pin);
-  peer.on("open", () => {
-    $("code").textContent = pin;
-    say(`Salon créé ! Envoie le PIN ${pin} à ton pote. Tu joues les blancs.`);
-  });
-  peer.on("connection", c => {
-    if (conn) conn.close();
-    conn = c; wire();
-  });
-  peer.on("error", e => say("Erreur : " + e.type + " (réessaie pour un autre PIN)"));
-};
+    /* Échiquier responsive */
+    #board {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      aspect-ratio: 1 / 1;
+      width: 100%;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      border: 4px solid #334155;
+    }
 
-$("join").onclick = () => {
-  const pin = $("room").value.trim();
-  if (!/^\d{4}$/.test(pin)) return say("Entre un PIN valide à 4 chiffres.");
-  if (peer) peer.destroy();
-  role = "b"; flipped = true;
-  peer = new Peer();
-  peer.on("open", () => {
-    conn = peer.connect(PREFIX + pin);
-    wire();
-  });
-  peer.on("error", e => say("Connexion impossible : " + e.type));
-};
+    .sq {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.12s ease;
+    }
+    .sq.light { background-color: #f0d9b5; color: #1e293b; }
+    .sq.dark { background-color: #b58863; color: #f0d9b5; }
+    .sq.last-move.light { background-color: #f7ec74; }
+    .sq.last-move.dark { background-color: #dac34b; }
+    .sq.selected { box-shadow: inset 0 0 0 4px #f59e0b; background-color: rgba(245, 158, 11, 0.45) !important; }
+    .sq.in-check { background: radial-gradient(circle, #ef4444 0%, #991b1b 75%) !important; }
+    .sq.drag-over { box-shadow: inset 0 0 0 4px #38bdf8; }
+    .sq.cheat-mode:hover { box-shadow: inset 0 0 0 3px #d946ef; }
 
-function wire() {
-  conn.on("open", () => {
-    say("Connecté ! La partie commence.");
-    if (role === "w") sendState();
-    else conn.send({ hello: true });
-  });
-  conn.on("data", d => {
-    if (d.fen) {
-      game.load(d.fen);
-      if (d.fenHistory) fenHistory = d.fenHistory;
-      selected = null;
+    /* Indicateurs de coups légaux */
+    .legal-dot {
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background-color: rgba(15, 23, 42, 0.32);
+      pointer-events: none;
+      z-index: 1;
+    }
+    .legal-ring {
+      position: absolute;
+      inset: 5%;
+      border-radius: 50%;
+      border: 4px solid rgba(15, 23, 42, 0.38);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Pièces Unicode nettes avec ombre portée */
+    .piece {
+      font-size: clamp(26px, 8.2vw, 56px);
+      line-height: 1;
+      z-index: 2;
+      cursor: grab;
+      transition: transform 0.1s ease;
+      font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif;
+    }
+    .piece:active { cursor: grabbing; transform: scale(1.1); }
+    .piece-w {
+      color: #ffffff;
+      text-shadow: 0 2px 3px rgba(0, 0, 0, 0.55), 0 0 2px #0f172a;
+      -webkit-text-stroke: 1px #1e293b;
+    }
+    .piece-b {
+      color: #111827;
+      text-shadow: 0 1px 2px rgba(255, 255, 255, 0.25), 0 2px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Coordonnées intégrées */
+    .coord-rank {
+      position: absolute;
+      top: 2px;
+      left: 4px;
+      font-size: clamp(8px, 1.5vw, 11px);
+      font-weight: 700;
+      pointer-events: none;
+      opacity: 0.85;
+      line-height: 1;
+    }
+    .coord-file {
+      position: absolute;
+      bottom: 2px;
+      right: 4px;
+      font-size: clamp(8px, 1.5vw, 11px);
+      font-weight: 700;
+      pointer-events: none;
+      opacity: 0.85;
+      line-height: 1;
+    }
+
+    /* Horloges */
+    .clock-active {
+      background: #f59e0b;
+      color: #0f172a;
+      box-shadow: 0 0 16px rgba(245, 158, 11, 0.4);
+    }
+    .clock-low {
+      background: #ef4444 !important;
+      color: #ffffff !important;
+      animation: pulse 1s infinite;
+    }
+    @keyframes pulse { 50% { opacity: 0.75; } }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="font-sans antialiased p-3 sm:p-5">
+
+  <!-- Toast notifications -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Conteneur principal -->
+  <div class="max-w-6xl mx-auto">
+    <!-- En-tête -->
+    <header class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800/80">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-2xl">♟</div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-tight">Échecs entre potes</h1>
+          <p id="mode-subtitle" class="text-xs text-slate-400">Choisis le mode En ligne ou Local pour commencer</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span id="cheat-indicator" class="hidden px-2.5 py-1 rounded-full bg-fuchsia-500/20 border border-fuchsia-500/50 text-fuchsia-300 text-xs font-semibold">
+          🕵️ Mode Secret actif
+        </span>
+        <button id="sound-btn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 transition flex items-center gap-1.5" title="Activer / Couper le son">
+          <span id="sound-icon">🔊</span>
+          <span class="hidden sm:inline" id="sound-label">Son</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Grille responsive 2 colonnes sur desktop -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+      <!-- COLONNE GAUCHE : Joueurs, Horloges, Échiquier -->
+      <section class="lg:col-span-7 flex flex-col gap-2.5 max-w-[640px] w-full mx-auto">
+
+        <!-- Barre Joueur du HAUT -->
+        <div class="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+          <div class="flex flex-col min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="top-player-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+              <span id="top-player-name" class="font-bold text-sm text-white truncate">Noirs</span>
+              <span id="top-advantage" class="text-xs font-bold text-emerald-400"></span>
+            </div>
+            <div id="top-captured" class="text-sm leading-tight text-slate-300 min-h-[18px] tracking-tighter"></div>
+          </div>
+          <div id="top-clock" class="hidden font-mono font-bold text-lg px-3 py-1 rounded-lg bg-slate-800 text-slate-200 min-w-[78px] text-center transition">
+            05:00
+          </div>
+        </div>
+
+        <!-- Échiquier -->
+        <div id="board"></div>
+
+        <!-- Barre Joueur du BAS -->
+        <div class="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+          <div class="flex flex-col min-w-0">
+            <div class="flex items-center gap-2">
+              <span id="bottom-player-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+              <span id="bottom-player-name" class="font-bold text-sm text-white truncate">Blancs</span>
+              <span id="bottom-advantage" class="text-xs font-bold text-emerald-400"></span>
+            </div>
+            <div id="bottom-captured" class="text-sm leading-tight text-slate-300 min-h-[18px] tracking-tighter"></div>
+          </div>
+          <div id="bottom-clock" class="hidden font-mono font-bold text-lg px-3 py-1 rounded-lg bg-slate-800 text-slate-200 min-w-[78px] text-center transition">
+            05:00
+          </div>
+        </div>
+
+        <!-- Statut de la partie -->
+        <div id="status-bar" class="text-center font-bold text-sm sm:text-base py-2.5 px-4 rounded-xl bg-slate-900/90 border border-slate-800 text-amber-300">
+          En attente d'une partie…
+        </div>
+      </section>
+
+      <!-- COLONNE DROITE : Salon, Contrôles, Historique, Mini-Chat, Cheats -->
+      <aside class="lg:col-span-5 flex flex-col gap-4 w-full">
+
+        <!-- Carte 1 : Salon / Connexion -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Mode &amp; Salon</h2>
+            <select id="time-select" class="bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-amber-500">
+              <option value="0">⏱ Sans limite</option>
+              <option value="180">⏱ 3 min</option>
+              <option value="300">⏱ 5 min</option>
+              <option value="600">⏱ 10 min</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 mb-3">
+            <button id="host-btn" class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm rounded-xl transition shadow-lg shadow-emerald-600/20">
+              Créer un salon
+            </button>
+            <button id="local-btn" class="py-2.5 px-3 bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm rounded-xl transition shadow-lg shadow-sky-600/20">
+              Jouer en local
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 mb-2">
+            <div id="pin-display" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl py-2 px-3 text-center font-mono font-extrabold text-amber-400 tracking-[0.35em] text-lg cursor-pointer hover:border-amber-500/60 transition" title="Cliquer pour copier le PIN">
+              ----
+            </div>
+            <input id="pin-input" type="text" maxlength="4" inputmode="numeric" placeholder="PIN"
+              class="w-24 bg-slate-950 border border-slate-700 rounded-xl py-2 px-2 text-center font-mono font-bold text-white tracking-widest text-base focus:outline-none focus:border-amber-500">
+            <button id="join-btn" class="py-2 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm rounded-xl transition">
+              Rejoindre
+            </button>
+          </div>
+          <p id="net-status" class="text-xs text-slate-400 text-center">Crée un salon (PIN 4 chiffres) ou lance une partie locale.</p>
+        </div>
+
+        <!-- Carte 2 : Contrôles -->
+        <div class="grid grid-cols-3 gap-2">
+          <button id="flip-btn" class="py-2.5 px-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold text-xs sm:text-sm rounded-xl transition">
+            ⇅ Retourner
+          </button>
+          <button id="undo-btn" class="py-2.5 px-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold text-xs sm:text-sm rounded-xl transition">
+            ↶ Annuler
+          </button>
+          <button id="reset-btn" class="py-2.5 px-2 bg-slate-800 hover:bg-rose-600/80 border border-slate-700 hover:border-rose-500 text-slate-100 font-semibold text-xs sm:text-sm rounded-xl transition">
+            ↻ Nouvelle
+          </button>
+        </div>
+
+        <!-- Carte 3 : Historique des coups -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl">
+          <h2 class="font-bold text-xs uppercase tracking-wider text-slate-400 mb-2">Historique des coups</h2>
+          <div id="history" class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 h-32 overflow-y-auto font-mono text-xs sm:text-sm text-slate-200 space-y-1">
+            <span class="text-slate-500">Aucun coup joué.</span>
+          </div>
+        </div>
+
+        <!-- Carte 4 : Chat rapide / réactions -->
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl">
+          <h2 class="font-bold text-xs uppercase tracking-wider text-slate-400 mb-2">Chat rapide entre potes</h2>
+          <div id="chat-box" class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 h-28 overflow-y-auto text-xs space-y-1.5 mb-2">
+            <div class="text-slate-500 text-center italic">Envoie une réaction ou un message rapide !</div>
+          </div>
+          <div class="flex flex-wrap gap-1.5 mb-2">
+            <button class="quick-chat px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs transition" data-msg="Bien joué !">Bien joué !</button>
+            <button class="quick-chat px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs transition" data-msg="Oups 😅">Oups 😅</button>
+            <button class="quick-chat px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs transition" data-msg="Revanche ?">Revanche ?</button>
+            <button class="quick-chat px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs transition" data-msg="🔥">🔥</button>
+            <button class="quick-chat px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs transition" data-msg="💀">💀</button>
+          </div>
+          <form id="chat-form" class="flex gap-2">
+            <input id="chat-input" type="text" maxlength="80" placeholder="Message court…"
+              class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500">
+            <button type="submit" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition">
+              Envoyer
+            </button>
+          </form>
+        </div>
+
+        <!-- Carte 5 : Panneau de cheats secrets (CTRL + SHIFT + H) -->
+        <div id="cheat-panel" class="hidden bg-indigo-950/90 border border-fuchsia-500/60 rounded-2xl p-4 shadow-2xl">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-bold text-sm text-fuchsia-300">🕵️ Panneau secret (synchronisé)</h3>
+            <button id="close-cheat-btn" class="text-xs text-slate-400 hover:text-white">✕</button>
+          </div>
+          <div class="flex flex-wrap gap-2 mb-3">
+            <button id="cheat-move-btn" class="flex-1 py-2 px-2 bg-slate-800 hover:bg-fuchsia-700 border border-slate-700 text-white text-xs font-bold rounded-lg transition">
+              Déplacement libre
+            </button>
+            <button id="cheat-del-btn" class="flex-1 py-2 px-2 bg-rose-700/80 hover:bg-rose-600 text-white text-xs font-bold rounded-lg transition">
+              Supprimer pièce
+            </button>
+            <button id="cheat-turn-btn" class="flex-1 py-2 px-2 bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold rounded-lg transition">
+              Changer tour
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="cheat-promo-select" class="flex-1 bg-slate-950 border border-fuchsia-500/50 text-white text-xs rounded-lg px-2 py-2">
+              <option value="q">Reine (♕)</option>
+              <option value="r">Tour (♖)</option>
+              <option value="b">Fou (♗)</option>
+              <option value="n">Cavalier (♘)</option>
+              <option value="k">Roi (♔)</option>
+            </select>
+            <button id="cheat-promo-btn" class="py-2 px-4 bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-bold rounded-lg transition">
+              Transformer
+            </button>
+          </div>
+          <p id="cheat-info" class="text-[11px] text-fuchsia-200/80 mt-2">
+            Sélectionne une action puis clique sur l'échiquier. Les modifs sont visibles par les 2 joueurs.
+          </p>
+        </div>
+
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modale de promotion normale -->
+  <div id="promo-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 shadow-2xl max-w-xs w-full text-center">
+      <h3 class="font-bold text-white text-lg mb-3">Promotion du pion</h3>
+      <div id="promo-choices" class="grid grid-cols-4 gap-2"></div>
+      <button id="promo-cancel" class="mt-4 text-xs text-slate-400 hover:text-white underline">Annuler</button>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    const game = new Chess();
+    const boardEl = $("board");
+    const PREFIX = "echecs-potes-pin-";
+
+    const GLYPH = {
+      w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
+      b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
+    };
+    const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+    // État du jeu
+    let mode = "none"; // "none" | "online" | "local"
+    let peer = null, conn = null;
+    let role = ""; // "w" | "b" | "both"
+    let flipped = false;
+    let selected = null;
+    let lastMove = null; // { from, to }
+    let fenHistory = [game.fen()];
+    let moveHistory = []; // notation algébrique conservée même avec cheats
+    let pendingPromo = null; // { from, to }
+    let soundEnabled = true;
+
+    // Cheats
+    let cheatOpen = false;
+    let cheatMode = null; // null | "move" | "del"
+
+    // Pendules
+    let timeControl = 0; // secondes (0 = illimité)
+    let timeW = 0, timeB = 0;
+    let timerInterval = null;
+    let timedOut = null; // null | "w" | "b"
+
+    // --- AUDIO (Web Audio API) ---
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      return audioCtx;
+    }
+    function playSound(type) {
+      if (!soundEnabled) return;
+      try {
+        const ctx = getAudioCtx();
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        if (type === "move") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.exponentialRampToValueAtTime(90, now + 0.08);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          osc.start(now); osc.stop(now + 0.09);
+        } else if (type === "capture") {
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(320, now);
+          osc.frequency.exponentialRampToValueAtTime(70, now + 0.14);
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+          osc.start(now); osc.stop(now + 0.15);
+        } else if (type === "check") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.setValueAtTime(660, now + 0.09);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.start(now); osc.stop(now + 0.25);
+        } else if (type === "checkmate") {
+          [261.6, 329.6, 392.0, 523.2].forEach((freq, i) => {
+            const o = ctx.createOscillator();
+            const g = ctx.createGain();
+            o.type = "triangle";
+            o.frequency.value = freq;
+            o.connect(g); g.connect(ctx.destination);
+            g.gain.setValueAtTime(0.18, now + i * 0.09);
+            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.55);
+            o.start(now + i * 0.09); o.stop(now + i * 0.09 + 0.55);
+          });
+        }
+      } catch (_) {}
+    }
+
+    $("sound-btn").onclick = () => {
+      soundEnabled = !soundEnabled;
+      $("sound-icon").textContent = soundEnabled ? "🔊" : "🔇";
+      $("sound-label").textContent = soundEnabled ? "Son" : "Muet";
+    };
+
+    // --- TOAST ---
+    function toast(msg, type = "info") {
+      const el = document.createElement("div");
+      const color = type === "error" ? "bg-rose-600 border-rose-400" :
+                    type === "cheat" ? "bg-fuchsia-700 border-fuchsia-400" :
+                    "bg-slate-800 border-slate-600";
+      el.className = `${color} border text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xl transition-all duration-300`;
+      el.textContent = msg;
+      $("toast-container").appendChild(el);
+      setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 2800);
+    }
+
+    // --- PENDULES ---
+    function fmtTime(sec) {
+      const s = Math.max(0, Math.floor(sec));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+    }
+
+    function stopTimer() {
+      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
+    }
+
+    function startTimer() {
+      stopTimer();
+      if (timeControl <= 0 || game.game_over() || timedOut) return;
+      timerInterval = setInterval(() => {
+        if (game.game_over() || timedOut) { stopTimer(); return; }
+        if (game.turn() === "w") {
+          timeW -= 1;
+          if (timeW <= 0) { timeW = 0; timedOut = "w"; stopTimer(); playSound("checkmate"); }
+        } else {
+          timeB -= 1;
+          if (timeB <= 0) { timeB = 0; timedOut = "b"; stopTimer(); playSound("checkmate"); }
+        }
+        updateClocksUI();
+        if (timedOut) draw();
+      }, 1000);
+    }
+
+    function updateClocksUI() {
+      const show = timeControl > 0;
+      $("top-clock").classList.toggle("hidden", !show);
+      $("bottom-clock").classList.toggle("hidden", !show);
+      if (!show) return;
+
+      const topColor = flipped ? "w" : "b";
+      const botColor = flipped ? "b" : "w";
+      const topTime = topColor === "w" ? timeW : timeB;
+      const botTime = botColor === "w" ? timeW : timeB;
+
+      $("top-clock").textContent = fmtTime(topTime);
+      $("bottom-clock").textContent = fmtTime(botTime);
+
+      const turn = game.turn();
+      const active = !game.game_over() && !timedOut && (mode !== "none");
+      $("top-clock").classList.toggle("clock-active", active && turn === topColor);
+      $("bottom-clock").classList.toggle("clock-active", active && turn === botColor);
+      $("top-clock").classList.toggle("clock-low", topTime <= 20 && topTime > 0);
+      $("bottom-clock").classList.toggle("clock-low", botTime <= 20 && botTime > 0);
+    }
+
+    // --- PIÈCES CAPTURÉES & AVANTAGE ---
+    function updateCapturedAndPlayers() {
+      const startCounts = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+      const count = { w: { p:0, n:0, b:0, r:0, q:0 }, b: { p:0, n:0, b:0, r:0, q:0 } };
+      let matW = 0, matB = 0;
+
+      game.board().forEach(row => row.forEach(p => {
+        if (!p) return;
+        if (p.type !== "k") count[p.color][p.type]++;
+        if (p.color === "w") matW += PIECE_VALUES[p.type];
+        else matB += PIECE_VALUES[p.type];
+      }));
+
+      const capturedByW = [];
+      const capturedByB = [];
+      ["q", "r", "b", "n", "p"].forEach(t => {
+        for (let i = 0; i < Math.max(0, startCounts[t] - count.b[t]); i++) capturedByW.push(GLYPH.b[t]);
+        for (let i = 0; i < Math.max(0, startCounts[t] - count.w[t]); i++) capturedByB.push(GLYPH.w[t]);
+      });
+
+      const advW = matW - matB;
+      const topColor = flipped ? "w" : "b";
+      const botColor = flipped ? "b" : "w";
+
+      $("top-player-name").textContent = topColor === "w" ? "Blancs" : "Noirs";
+      $("bottom-player-name").textContent = botColor === "w" ? "Blancs" : "Noirs";
+
+      $("top-captured").textContent = (topColor === "w" ? capturedByW : capturedByB).join("");
+      $("bottom-captured").textContent = (botColor === "w" ? capturedByW : capturedByB).join("");
+
+      $("top-advantage").textContent = (topColor === "w" && advW > 0) ? `+${advW}` : (topColor === "b" && advW < 0) ? `+${-advW}` : "";
+      $("bottom-advantage").textContent = (botColor === "w" && advW > 0) ? `+${advW}` : (botColor === "b" && advW < 0) ? `+${-advW}` : "";
+
+      const turn = game.turn();
+      $("top-player-dot").className = `w-2.5 h-2.5 rounded-full ${turn === topColor ? "bg-amber-400 shadow-[0_0_8px_#f59e0b]" : "bg-slate-600"}`;
+      $("bottom-player-dot").className = `w-2.5 h-2.5 rounded-full ${turn === botColor ? "bg-amber-400 shadow-[0_0_8px_#f59e0b]" : "bg-slate-600"}`;
+    }
+
+    // --- TROUVER LE ROI EN ÉCHEC ---
+    function findKingSquare(color) {
+      const b = game.board();
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = b[r][c];
+          if (p && p.type === "k" && p.color === color) return "abcdefgh"[c] + (8 - r);
+        }
+      }
+      return null;
+    }
+
+    // --- RENDU DE L'ÉCHIQUIER ---
+    function draw() {
+      boardEl.innerHTML = "";
+      const b = game.board();
+      const rows = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+      const cols = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+      const legalTargets = (!cheatMode && selected)
+        ? game.moves({ square: selected, verbose: true }).map(m => m.to)
+        : [];
+      const checkSq = game.in_check() ? findKingSquare(game.turn()) : null;
+
+      rows.forEach((r, ri) => {
+        cols.forEach((c, ci) => {
+          const piece = b[r][c];
+          const sq = "abcdefgh"[c] + (8 - r);
+          const isLight = (r + c) % 2 === 0;
+          const cell = document.createElement("div");
+          cell.className = "sq " + (isLight ? "light" : "dark");
+          if (lastMove && (sq === lastMove.from || sq === lastMove.to)) cell.classList.add("last-move");
+          if (selected === sq) cell.classList.add("selected");
+          if (checkSq === sq) cell.classList.add("in-check");
+          if (cheatMode) cell.classList.add("cheat-mode");
+          cell.dataset.sq = sq;
+
+          // Coordonnées intégrées dans les cases de bordure
+          if (ci === 0) {
+            const rank = document.createElement("span");
+            rank.className = "coord-rank";
+            rank.textContent = 8 - r;
+            cell.appendChild(rank);
+          }
+          if (ri === 7) {
+            const file = document.createElement("span");
+            file.className = "coord-file";
+            file.textContent = "abcdefgh"[c];
+            cell.appendChild(file);
+          }
+
+          // Indicateurs coups légaux
+          if (legalTargets.includes(sq)) {
+            const dot = document.createElement("div");
+            dot.className = piece ? "legal-ring" : "legal-dot";
+            cell.appendChild(dot);
+          }
+
+          // Pièce Unicode
+          if (piece) {
+            const pEl = document.createElement("span");
+            pEl.className = `piece piece-${piece.color}`;
+            pEl.textContent = GLYPH[piece.color][piece.type];
+            pEl.draggable = true;
+            pEl.addEventListener("dragstart", e => {
+              if (!canInteractWithPiece(piece)) { e.preventDefault(); return; }
+              selected = sq;
+              e.dataTransfer.setData("text/plain", sq);
+            });
+            cell.appendChild(pEl);
+          }
+
+          // Clic & Drag-and-Drop
+          cell.addEventListener("click", () => handleSquareClick(sq));
+          cell.addEventListener("dragover", e => { e.preventDefault(); cell.classList.add("drag-over"); });
+          cell.addEventListener("dragleave", () => cell.classList.remove("drag-over"));
+          cell.addEventListener("drop", e => {
+            e.preventDefault();
+            cell.classList.remove("drag-over");
+            const fromSq = e.dataTransfer.getData("text/plain");
+            if (fromSq && fromSq !== sq) attemptMove(fromSq, sq);
+          });
+
+          boardEl.appendChild(cell);
+        });
+      });
+
+      updateCapturedAndPlayers();
+      updateClocksUI();
+      updateStatusUI();
+      updateHistoryUI();
+    }
+
+    function canInteractWithPiece(piece) {
+      if (cheatMode === "move" || cheatMode === "del") return true;
+      if (mode === "none" || game.game_over() || timedOut) return false;
+      if (role === "both") return piece.color === game.turn();
+      return piece.color === role && game.turn() === role;
+    }
+
+    function handleSquareClick(sq) {
+      // Cheat : suppression
+      if (cheatMode === "del") {
+        if (game.get(sq)) {
+          game.remove(sq);
+          pushCheatState(`Pièce supprimée en ${sq}`);
+        }
+        return;
+      }
+
+      // Cheat : déplacement libre
+      if (cheatMode === "move") {
+        if (selected) {
+          if (selected !== sq) {
+            const p = game.get(selected);
+            if (p) {
+              game.remove(selected);
+              game.put(p, sq);
+              lastMove = { from: selected, to: sq };
+              selected = null;
+              pushCheatState(`Déplacement libre : ${lastMove.from} → ${sq}`);
+              return;
+            }
+          }
+          selected = null;
+          draw();
+        } else if (game.get(sq)) {
+          selected = sq;
+          draw();
+        }
+        return;
+      }
+
+      // Jeu normal
+      if (mode === "none" || game.game_over() || timedOut) return;
+      if (role !== "both" && game.turn() !== role) return;
+
+      const piece = game.get(sq);
+      if (selected) {
+        if (selected === sq) { selected = null; draw(); return; }
+        const moved = attemptMove(selected, sq);
+        if (moved) return;
+      }
+
+      selected = (piece && canInteractWithPiece(piece)) ? sq : null;
       draw();
     }
-  });
-  conn.on("close", () => say("Connexion fermée."));
-  draw();
-}
 
-// Contrôles
-$("flip").onclick = () => { flipped = !flipped; draw(); };
+    function attemptMove(from, to) {
+      // Cheat déplacement libre par drag & drop
+      if (cheatMode === "move") {
+        const p = game.get(from);
+        if (p) {
+          game.remove(from);
+          game.put(p, to);
+          lastMove = { from, to };
+          selected = null;
+          pushCheatState(`Déplacement libre : ${from} → ${to}`);
+          return true;
+        }
+        return false;
+      }
 
-$("undo").onclick = () => {
-  if (fenHistory.length <= 1) return;
-  fenHistory.pop();
-  game.load(fenHistory[fenHistory.length - 1]);
-  selected = null;
-  sendState(); draw();
-};
+      // Vérifier promotion normale
+      const piece = game.get(from);
+      const isPromo = piece && piece.type === "p" &&
+        ((piece.color === "w" && to[1] === "8") || (piece.color === "b" && to[1] === "1"));
 
-$("reset").onclick = () => {
-  game.reset();
-  fenHistory = [game.fen()];
-  selected = null;
-  sendState(); draw();
-};
+      if (isPromo) {
+        const legal = game.moves({ square: from, verbose: true }).some(m => m.to === to);
+        if (legal) {
+          pendingPromo = { from, to };
+          openPromoModal(piece.color);
+          return true;
+        }
+      }
 
-// Cheats secrets : CTRL + SHIFT + H
-document.addEventListener("keydown", e => {
-  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "h") {
-    e.preventDefault();
-    cheatOpen = !cheatOpen;
-    $("cheat").style.display = cheatOpen ? "block" : "none";
-    if (!cheatOpen) setCheatMode(null);
-  }
-});
+      const m = game.move({ from, to, promotion: "q" });
+      if (!m) return false;
 
-function setCheatMode(mode) {
-  cheatMode = cheatMode === mode ? null : mode;
-  $("mode-move").classList.toggle("active", cheatMode === "move");
-  $("mode-del").classList.toggle("active", cheatMode === "del");
-  $("cheat-info").textContent =
-    cheatMode === "move" ? "Mode déplacement libre actif : clique une pièce puis sa destination." :
-    cheatMode === "del" ? "Mode suppression actif : clique sur une pièce pour la retirer." :
-    "Sélectionne une action ou clique sur l'échiquier.";
-  draw();
-}
+      afterNormalMove(m);
+      return true;
+    }
 
-$("mode-move").onclick = () => setCheatMode("move");
-$("mode-del").onclick = () => setCheatMode("del");
+    function afterNormalMove(m) {
+      selected = null;
+      lastMove = { from: m.from, to: m.to };
+      fenHistory.push(game.fen());
+      moveHistory.push(m.san);
+      startTimer();
 
-$("switch-turn").onclick = () => {
-  const parts = game.fen().split(" ");
-  parts[1] = parts[1] === "w" ? "b" : "w";
-  game.load(parts.join(" "));
-  fenHistory.push(game.fen());
-  sendState(); draw();
-};
+      if (game.in_checkmate()) playSound("checkmate");
+      else if (game.in_check()) playSound("check");
+      else if (m.captured) playSound("capture");
+      else playSound("move");
 
-$("do-promo").onclick = () => {
-  if (!selected) return ($("cheat-info").textContent = "Clique d'abord sur une pièce sur l'échiquier.");
-  const p = game.get(selected);
-  if (!p) return ($("cheat-info").textContent = "Aucune pièce sur cette case.");
-  const type = $("promo-type").value;
-  game.remove(selected);
-  game.put({ type, color: p.color }, selected);
-  fenHistory.push(game.fen());
-  sendState(); draw();
-  $("cheat-info").textContent = `Pièce en ${selected} transformée !`;
-};
+      sendState();
+      draw();
+    }
 
-draw();
-</script>
+    // --- MODALE PROMOTION ---
+    function openPromoModal(color) {
+      const box = $("promo-choices");
+      box.innerHTML = "";
+      ["q", "r", "b", "n"].forEach(type => {
+        const btn = document.createElement("button");
+        btn.className = "aspect-square bg-slate-800 hover:bg-amber-500/30 border border-slate-600 rounded-xl flex items-center justify-center text-4xl transition";
+        btn.innerHTML = `<span class="piece-${color}">${GLYPH[color][type]}</span>`;
+        btn.onclick = () => {
+          $("promo-modal").classList.add("hidden");
+          const m = game.move({ from: pendingPromo.from, to: pendingPromo.to, promotion: type });
+          pendingPromo = null;
+          if (m) afterNormalMove(m);
+        };
+        box.appendChild(btn);
+      });
+      $("promo-modal").classList.remove("hidden");
+    }
+    $("promo-cancel").onclick = () => {
+      $("promo-modal").classList.add("hidden");
+      pendingPromo = null;
+      selected = null;
+      draw();
+    };
+
+    // --- STATUT & HISTORIQUE ---
+    function updateStatusUI() {
+      let msg = "";
+      if (timedOut) {
+        msg = `⏱ Temps écoulé ! ${timedOut === "w" ? "Noirs" : "Blancs"} gagnent.`;
+      } else if (game.in_checkmate()) {
+        msg = `🏆 Échec et mat ! ${game.turn() === "w" ? "Noirs" : "Blancs"} gagnent.`;
+      } else if (game.in_draw()) {
+        msg = "🤝 Partie nulle.";
+      } else if (mode === "none") {
+        msg = "En attente d'une partie…";
+      } else {
+        const turnTxt = game.turn() === "w" ? "Aux blancs" : "Aux noirs";
+        msg = turnTxt + (game.in_check() ? " — ⚠️ ÉCHEC" : "");
+        if (mode === "online") msg += (game.turn() === role ? " · À toi" : " · À ton pote");
+      }
+      $("status-bar").textContent = msg;
+    }
+
+    function updateHistoryUI() {
+      const box = $("history");
+      if (!moveHistory.length) {
+        box.innerHTML = '<span class="text-slate-500">Aucun coup joué.</span>';
+        return;
+      }
+      let html = "";
+      for (let i = 0; i < moveHistory.length; i += 2) {
+        const num = i / 2 + 1;
+        html += `<div class="flex gap-2 px-1 rounded hover:bg-slate-800/70">
+          <span class="text-slate-500 w-7">${num}.</span>
+          <span class="w-16 font-semibold">${moveHistory[i]}</span>
+          <span class="w-16 font-semibold text-slate-300">${moveHistory[i + 1] || ""}</span>
+        </div>`;
+      }
+      box.innerHTML = html;
+      box.scrollTop = box.scrollHeight;
+    }
+
+    // --- RÉSEAU (PeerJS) ---
+    function sendState(extra = {}) {
+      if (mode === "online" && conn && conn.open) {
+        conn.send({
+          type: "state",
+          fen: game.fen(),
+          fenHistory,
+          moveHistory,
+          lastMove,
+          timeControl,
+          timeW,
+          timeB,
+          timedOut,
+          ...extra
+        });
+      }
+    }
+
+    function wireConnection() {
+      conn.on("open", () => {
+        $("net-status").textContent = "Connecté ! La partie commence.";
+        $("mode-subtitle").textContent = `En ligne · Tu joues les ${role === "w" ? "Blancs" : "Noirs"}`;
+        toast("Connecté avec ton pote !");
+        if (role === "w") sendState();
+        else conn.send({ type: "hello" });
+        startTimer();
+        draw();
+      });
+
+      conn.on("data", d => {
+        if (d.type === "state") {
+          game.load(d.fen);
+          fenHistory = d.fenHistory || [d.fen];
+          moveHistory = d.moveHistory || [];
+          lastMove = d.lastMove || null;
+          if (typeof d.timeControl === "number") timeControl = d.timeControl;
+          if (typeof d.timeW === "number") timeW = d.timeW;
+          if (typeof d.timeB === "number") timeB = d.timeB;
+          timedOut = d.timedOut || null;
+          selected = null;
+          if (d.cheatMsg) toast(`🕵️ ${d.cheatMsg}`, "cheat");
+          else if (!d.silent) playSound(game.in_checkmate() ? "checkmate" : game.in_check() ? "check" : "move");
+          startTimer();
+          draw();
+        } else if (d.type === "chat") {
+          appendChat(d.from, d.text, false);
+        }
+      });
+
+      conn.on("close", () => {
+        $("net-status").textContent = "Connexion fermée.";
+        toast("L'adversaire s'est déconnecté.", "error");
+        stopTimer();
+      });
+    }
+
+    $("host-btn").onclick = () => {
+      if (peer) peer.destroy();
+      const pin = String(Math.floor(1000 + Math.random() * 9000));
+      mode = "online";
+      role = "w";
+      flipped = false;
+      resetBoardState();
+      peer = new Peer(PREFIX + pin);
+      peer.on("open", () => {
+        $("pin-display").textContent = pin;
+        $("net-status").textContent = `Envoie le PIN ${pin} à ton pote. Tu joues les blancs.`;
+        $("mode-subtitle").textContent = `Salon ${pin} · En attente d'un invité…`;
+        toast(`Salon créé ! PIN : ${pin}`);
+        draw();
+      });
+      peer.on("connection", c => {
+        if (conn) conn.close();
+        conn = c;
+        wireConnection();
+      });
+      peer.on("error", e => {
+        $("net-status").textContent = "Erreur : " + e.type;
+        toast("Erreur réseau : " + e.type, "error");
+      });
+    };
+
+    $("join-btn").onclick = () => {
+      const pin = $("pin-input").value.trim();
+      if (!/^\d{4}$/.test(pin)) return toast("Entre un PIN valide à 4 chiffres.", "error");
+      if (peer) peer.destroy();
+      mode = "online";
+      role = "b";
+      flipped = true;
+      peer = new Peer();
+      peer.on("open", () => {
+        $("pin-display").textContent = pin;
+        $("net-status").textContent = `Connexion au salon ${pin}…`;
+        conn = peer.connect(PREFIX + pin);
+        wireConnection();
+      });
+      peer.on("error", e => {
+        $("net-status").textContent = "Connexion impossible : " + e.type;
+        toast("Salon introuvable ou erreur.", "error");
+      });
+    };
+
+    $("pin-display").onclick = () => {
+      const pin = $("pin-display").textContent.trim();
+      if (!/^\d{4}$/.test(pin)) return;
+      const tmp = document.createElement("textarea");
+      tmp.value = pin;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand("copy");
+      tmp.remove();
+      toast(`PIN ${pin} copié !`);
+    };
+
+    $("local-btn").onclick = () => {
+      if (peer) { peer.destroy(); peer = null; conn = null; }
+      mode = "local";
+      role = "both";
+      flipped = false;
+      $("pin-display").textContent = "LOCAL";
+      $("net-status").textContent = "Mode local 2 joueurs actif sur cet écran.";
+      $("mode-subtitle").textContent = "Local · 2 joueurs sur le même écran";
+      resetBoardState();
+      startTimer();
+      draw();
+      toast("Partie locale lancée !");
+    };
+
+    // --- CONTRÔLES ---
+    function resetBoardState() {
+      game.reset();
+      fenHistory = [game.fen()];
+      moveHistory = [];
+      lastMove = null;
+      selected = null;
+      timedOut = null;
+      timeControl = parseInt($("time-select").value, 10) || 0;
+      timeW = timeControl;
+      timeB = timeControl;
+      stopTimer();
+    }
+
+    $("time-select").onchange = () => {
+      if (moveHistory.length === 0) {
+        timeControl = parseInt($("time-select").value, 10) || 0;
+        timeW = timeControl;
+        timeB = timeControl;
+        draw();
+      }
+    };
+
+    $("flip-btn").onclick = () => { flipped = !flipped; draw(); };
+
+    $("undo-btn").onclick = () => {
+      if (fenHistory.length <= 1) return;
+      fenHistory.pop();
+      if (moveHistory.length) moveHistory.pop();
+      game.load(fenHistory[fenHistory.length - 1]);
+      lastMove = null;
+      selected = null;
+      timedOut = null;
+      sendState({ silent: true });
+      draw();
+    };
+
+    $("reset-btn").onclick = () => {
+      resetBoardState();
+      if (mode !== "none") startTimer();
+      sendState({ silent: true });
+      draw();
+      toast("Nouvelle partie !");
+    };
+
+    // --- CHAT RAPIDE ---
+    function appendChat(author, text, isMe) {
+      const box = $("chat-box");
+      if (box.querySelector("div.italic")) box.innerHTML = "";
+      const row = document.createElement("div");
+      row.className = isMe ? "text-right" : "text-left";
+      row.innerHTML = `<span class="inline-block px-2.5 py-1 rounded-xl ${isMe ? "bg-amber-500/25 text-amber-200" : "bg-slate-800 text-slate-200"}">
+        <strong class="opacity-75">${author}:</strong> ${text.replace(/</g, "&lt;")}
+      </span>`;
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendChat(text) {
+      const clean = text.trim();
+      if (!clean) return;
+      const author = mode === "online" ? (role === "w" ? "Blancs" : "Noirs") : (game.turn() === "w" ? "Blancs" : "Noirs");
+      appendChat("Moi", clean, true);
+      if (mode === "online" && conn && conn.open) {
+        conn.send({ type: "chat", from: author, text: clean });
+      }
+    }
+
+    document.querySelectorAll(".quick-chat").forEach(btn => {
+      btn.onclick = () => sendChat(btn.dataset.msg);
+    });
+    $("chat-form").onsubmit = e => {
+      e.preventDefault();
+      sendChat($("chat-input").value);
+      $("chat-input").value = "";
+    };
+
+    // --- PANNEAU DE CHEATS SECRETS (CTRL + SHIFT + H) ---
+    function pushCheatState(msg) {
+      fenHistory.push(game.fen());
+      moveHistory.push("★");
+      sendState({ cheatMsg: msg });
+      toast(`🕵️ ${msg}`, "cheat");
+      $("cheat-info").textContent = msg;
+      draw();
+    }
+
+    function toggleCheatPanel() {
+      cheatOpen = !cheatOpen;
+      $("cheat-panel").classList.toggle("hidden", !cheatOpen);
+      $("cheat-indicator").classList.toggle("hidden", !cheatOpen);
+      if (!cheatOpen) setCheatMode(null);
+    }
+
+    function setCheatMode(m) {
+      cheatMode = cheatMode === m ? null : m;
+      $("cheat-move-btn").classList.toggle("ring-2", cheatMode === "move");
+      $("cheat-move-btn").classList.toggle("ring-fuchsia-400", cheatMode === "move");
+      $("cheat-del-btn").classList.toggle("ring-2", cheatMode === "del");
+      $("cheat-del-btn").classList.toggle("ring-fuchsia-400", cheatMode === "del");
+      $("cheat-info").textContent =
+        cheatMode === "move" ? "Mode déplacement libre : clique (ou glisse) une pièce vers n'importe quelle case." :
+        cheatMode === "del" ? "Mode suppression : clique sur une pièce pour la retirer." :
+        "Sélectionne une action puis clique sur l'échiquier.";
+      draw();
+    }
+
+    document.addEventListener("keydown", e => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "h") {
+        e.preventDefault();
+        toggleCheatPanel();
+      }
+    });
+    $("close-cheat-btn").onclick = toggleCheatPanel;
+    $("cheat-move-btn").onclick = () => setCheatMode("move");
+    $("cheat-del-btn").onclick = () => setCheatMode("del");
+
+    $("cheat-turn-btn").onclick = () => {
+      const parts = game.fen().split(" ");
+      parts[1] = parts[1] === "w" ? "b" : "w";
+      game.load(parts.join(" "));
+      pushCheatState(`Tour forcé aux ${game.turn() === "w" ? "Blancs" : "Noirs"}`);
+    };
+
+    $("cheat-promo-btn").onclick = () => {
+      if (!selected) return toast("Clique d'abord sur une pièce à transformer.", "error");
+      const p = game.get(selected);
+      if (!p) return toast("Aucune pièce sur cette case.", "error");
+      const type = $("cheat-promo-select").value;
+      game.remove(selected);
+      game.put({ type, color: p.color }, selected);
+      pushCheatState(`Pièce en ${selected} transformée en ${GLYPH[p.color][type]}`);
+    };
+
+    draw();
+  </script>
+</body>
 </html>
