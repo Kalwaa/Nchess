@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Échecs entre potes</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111827;color:#f8fafc;font:16px system-ui;display:grid;place-items:center;min-height:100vh;padding:18px}
+main{width:min(94vw,560px)}h1{text-align:center;margin:0 0 12px}.panel{background:#1f2937;padding:12px;border-radius:12px;margin-bottom:12px}
+input,button{font:inherit;border:0;border-radius:8px;padding:10px;margin:3px}input{width:145px}button{cursor:pointer;background:#60a5fa;color:#08111f;font-weight:700}button.alt{background:#374151;color:white}#board{display:grid;grid-template-columns:repeat(8,1fr);border:5px solid #374151;border-radius:8px;overflow:hidden}
+.sq{aspect-ratio:1;display:grid;place-items:center;font-size:clamp(25px,8vw,48px);cursor:pointer;position:relative;user-select:none}.light{background:#f0d9b5;color:#111}.dark{background:#b58863;color:#111}.sel{outline:4px solid #facc15;outline-offset:-4px}.hint:after{content:"";width:22%;height:22%;border-radius:50%;background:#166534aa;position:absolute}.piece{z-index:1}.status{text-align:center;margin:12px 0;font-weight:700}.small{font-size:13px;color:#cbd5e1}#cheat{display:none;background:#312e81;padding:10px;border-radius:8px;margin-top:10px;overflow-wrap:anywhere}
+</style>
+<main><h1>♟ Échecs entre potes</h1>
+<div class="panel"><div><button id="host">Créer un salon</button> <span id="code">—</span></div>
+<div style="margin-top:8px"><input id="room" placeholder="Code du pote"><button id="join">Rejoindre</button></div><div class="small" id="net">Crée un salon puis envoie le code à ton pote.</div></div>
+<div id="board"></div><div class="status" id="status">En attente d'une partie…</div>
+<div style="text-align:center"><button class="alt" id="reset">Nouvelle partie</button></div>
+<div id="cheat" class="small"></div><p class="small">Blanc en bas. Le créateur joue les blancs, l'invité les noirs.</p></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), game=new Chess(), board=$("board");
+const glyph={w:{k:"♔",q:"♕",r:"♖",b:"♗",n:"♘",p:"♙"},b:{k:"♚",q:"♛",r:"♜",b:"♝",n:"♞",p:"♟"}};
+let peer,conn,role="",selected=null,lastFen=game.fen(),cheat=false;
+function say(t){$("net").textContent=t}
+function send(){if(conn&&conn.open)conn.send({fen:game.fen()})}
+function draw(){
+ board.innerHTML="";let a=game.board();
+ a.forEach((row,r)=>row.forEach((piece,c)=>{
+  let s=document.createElement("div"),sq="abcdefgh"[c]+(8-r);
+  s.className="sq "+((r+c)%2?"dark":"light")+(selected===sq?" sel":"");
+  s.dataset.sq=sq;s.innerHTML=piece?'<span class="piece">'+glyph[piece.color][piece.type]+"</span>":"";
+  if(selected&&game.moves({square:selected,verbose:true}).some(m=>m.to===sq))s.classList.add("hint");
+  s.onclick=()=>click(sq);board.appendChild(s);
+ }));
+ let msg=game.in_checkmate()?"Échec et mat ! "+(game.turn()==="w"?"Noir":"Blanc")+" gagne.":game.in_draw()?"Partie nulle.":(game.turn()==="w"?"Aux blancs":"Aux noirs")+(game.in_check()?" — ÉCHEC":"");
+ $("status").textContent=msg+(role?(game.turn()===role?" · À toi":" · À ton pote"):"");
+ if(cheat)showCheat();
+}
+function click(sq){
+ if(!role||game.game_over()||game.turn()!==role)return;
+ let piece=game.get(sq);
+ if(selected){
+  let m=game.move({from:selected,to:sq,promotion:"q"});
+  if(m){selected=null;lastFen=game.fen();send();draw();return}
+ }
+ selected=piece&&piece.color===role?sq:null;draw();
+}
+function showCheat(){
+ let moves=game.moves({verbose:true}).map(m=>m.from+" → "+m.to+(m.promotion?"="+m.promotion:""));
+ $("cheat").style.display="block";$("cheat").textContent="AIDE SECRÈTE — coups légaux : "+(moves.join(" · ")||"aucun");
+}
+$("host").onclick=()=>{
+ if(peer)peer.destroy();role="w";peer=new Peer();
+ peer.on("open",id=>{$("code").textContent="Code : "+id;say("Envoie ce code à ton pote. Tu joues les blancs.")});
+ peer.on("connection",c=>{if(conn)conn.close();conn=c;wire();});
+ peer.on("error",e=>say("Connexion impossible : "+e.type));
+};
+$("join").onclick=()=>{
+ let id=$("room").value.trim();if(!id)return say("Entre le code du salon.");
+ if(peer)peer.destroy();role="b";peer=new Peer();
+ peer.on("open",()=>{conn=peer.connect(id);wire()});
+ peer.on("error",e=>say("Connexion impossible : "+e.type));
+};
+function wire(){
+ conn.on("open",()=>{say("Connecté ! La partie commence.");if(role==="w")send();else conn.send({hello:true})});
+ conn.on("data",d=>{if(d.fen){game.load(d.fen);selected=null;draw()}});
+ conn.on("close",()=>say("Connexion fermée."));
+ draw();
+}
+$("reset").onclick=()=>{if(role!=="w")return say("Seul le créateur peut relancer la partie.");game.reset();lastFen=game.fen();send();draw()};
+document.addEventListener("keydown",e=>{if(e.ctrlKey&&e.shiftKey&&e.key.toLowerCase()==="h"){cheat=!cheat;$("cheat").style.display=cheat?"block":"none";if(cheat)showCheat()}});
+draw();
+</script></html>
