@@ -1,1070 +1,708 @@
-<!DOCTYPE html>
-<html lang="fr" class="dark">
+<!doctype html>
+<html lang="fr">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Échecs entre potes</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
-          colors: {
-            boardLight: '#f0d9b5',
-            boardDark: '#b58863',
-          }
-        }
-      }
-    }
-  </script>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      background: radial-gradient(circle at top left, #1e293b 0%, #0f172a 50%, #090d16 100%);
-      color: #f1f5f9;
-      min-height: 100vh;
-      overflow-x: hidden;
-    }
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Échecs entre potes</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-border: #334155;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --danger: #ef4444;
+    --success: #22c55e;
+    --sq-light: #f0d9b5;
+    --sq-dark: #b58863;
+  }
+  body.theme-emerald { --sq-light: #eeeed2; --sq-dark: #769656; }
+  body.theme-slate { --sq-light: #cbd5e1; --sq-dark: #475569; }
 
-    /* Échiquier responsive */
-    #board {
-      display: grid;
-      grid-template-columns: repeat(8, 1fr);
-      grid-template-rows: repeat(8, 1fr);
-      aspect-ratio: 1 / 1;
-      width: 100%;
-      user-select: none;
-      -webkit-user-select: none;
-      touch-action: manipulation;
-      border-radius: 10px;
-      overflow: hidden;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
-      border: 4px solid #334155;
-    }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 14px system-ui, -apple-system, sans-serif;
+    min-height: 100vh; padding: 14px;
+    display: flex; justify-content: center;
+  }
+  .app {
+    width: min(100%, 980px);
+    display: grid;
+    grid-template-columns: minmax(290px, 560px) minmax(260px, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 820px) {
+    .app { grid-template-columns: 1fr; }
+  }
+  h1 { margin: 0 0 10px; font-size: 1.5rem; text-align: center; grid-column: 1 / -1; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 12px; padding: 12px; margin-bottom: 12px;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  input, button, select {
+    font: inherit; border: 0; border-radius: 8px; padding: 7px 11px;
+  }
+  input, select {
+    background: #0f172a; color: var(--text); border: 1px solid var(--panel-border);
+  }
+  input.pin { width: 96px; text-align: center; letter-spacing: 2px; font-weight: 700; }
+  button {
+    cursor: pointer; background: var(--accent); color: white; font-weight: 600;
+    transition: .12s;
+  }
+  button:hover { filter: brightness(1.12); }
+  button.alt { background: #334155; color: var(--text); }
+  button.danger { background: var(--danger); color: white; }
+  button.success { background: var(--success); color: #052e16; }
+  button.active { outline: 2px solid #facc15; background: #4f46e5; }
 
-    .sq {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: background-color 0.12s ease;
-    }
-    .sq.light { background-color: #f0d9b5; color: #1e293b; }
-    .sq.dark { background-color: #b58863; color: #f0d9b5; }
-    .sq.last-move.light { background-color: #f7ec74; }
-    .sq.last-move.dark { background-color: #dac34b; }
-    .sq.selected { box-shadow: inset 0 0 0 4px #f59e0b; background-color: rgba(245, 158, 11, 0.45) !important; }
-    .sq.in-check { background: radial-gradient(circle, #ef4444 0%, #991b1b 75%) !important; }
-    .sq.drag-over { box-shadow: inset 0 0 0 4px #38bdf8; }
-    .sq.cheat-mode:hover { box-shadow: inset 0 0 0 3px #d946ef; }
+  .board-wrap { position: relative; width: 100%; }
+  #board {
+    display: grid; grid-template-columns: repeat(8, 1fr);
+    border: 5px solid #334155; border-radius: 10px; overflow: hidden;
+    box-shadow: 0 12px 32px #0008; position: relative;
+  }
+  #arrows {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 4;
+  }
+  .sq {
+    aspect-ratio: 1; display: grid; place-items: center;
+    font-size: clamp(24px, 6.2vw, 48px); cursor: pointer;
+    position: relative; user-select: none;
+  }
+  .light { background: var(--sq-light); color: #111; }
+  .dark { background: var(--sq-dark); color: #111; }
+  .sel { outline: 4px solid #facc15; outline-offset: -4px; z-index: 2; }
+  .last-move { box-shadow: inset 0 0 0 100px rgba(250, 204, 21, 0.25); }
+  .hint::after {
+    content: ""; width: 24%; height: 24%; border-radius: 50%;
+    background: rgba(22, 101, 52, 0.65); position: absolute; z-index: 2;
+  }
+  .piece { z-index: 3; line-height: 1; }
+  .coord {
+    position: absolute; font-size: 10px; font-weight: 700; opacity: 0.65; pointer-events: none;
+  }
+  .coord-r { top: 2px; left: 3px; }
+  .coord-c { bottom: 2px; right: 3px; }
 
-    /* Indicateurs de coups légaux */
-    .legal-dot {
-      width: 28%;
-      height: 28%;
-      border-radius: 50%;
-      background-color: rgba(15, 23, 42, 0.32);
-      pointer-events: none;
-      z-index: 1;
-    }
-    .legal-ring {
-      position: absolute;
-      inset: 5%;
-      border-radius: 50%;
-      border: 4px solid rgba(15, 23, 42, 0.38);
-      pointer-events: none;
-      z-index: 1;
-    }
+  .clocks {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px;
+  }
+  .clock {
+    background: #0f172a; border: 1px solid var(--panel-border);
+    border-radius: 10px; padding: 8px 12px; display: flex;
+    justify-content: space-between; align-items: center; font-weight: 700;
+  }
+  .clock.turn { border-color: #facc15; background: #1e293b; }
+  .clock .time { font-family: ui-monospace, monospace; font-size: 1.15rem; }
 
-    /* Pièces Unicode nettes avec ombre portée */
-    .piece {
-      font-size: clamp(26px, 8.2vw, 56px);
-      line-height: 1;
-      z-index: 2;
-      cursor: grab;
-      transition: transform 0.1s ease;
-      font-family: "Segoe UI Symbol", "Apple Symbols", "Noto Sans Symbols 2", sans-serif;
-    }
-    .piece:active { cursor: grabbing; transform: scale(1.1); }
-    .piece-w {
-      color: #ffffff;
-      text-shadow: 0 2px 3px rgba(0, 0, 0, 0.55), 0 0 2px #0f172a;
-      -webkit-text-stroke: 1px #1e293b;
-    }
-    .piece-b {
-      color: #111827;
-      text-shadow: 0 1px 2px rgba(255, 255, 255, 0.25), 0 2px 4px rgba(0, 0, 0, 0.35);
-    }
+  .status { text-align: center; font-weight: 700; margin: 10px 0 8px; font-size: 1rem; }
+  .small { font-size: 12px; color: var(--muted); }
+  .pin-badge {
+    background: #0f172a; color: #facc15; padding: 6px 10px;
+    border-radius: 8px; font-weight: 800; letter-spacing: 3px;
+    border: 1px solid #475569;
+  }
+  #history {
+    max-height: 110px; overflow-y: auto; background: #0f172a;
+    padding: 8px; border-radius: 8px; margin-top: 6px;
+    font-family: ui-monospace, monospace; font-size: 12.5px; line-height: 1.5;
+  }
+  #chat-log {
+    height: 95px; overflow-y: auto; background: #0f172a;
+    padding: 8px; border-radius: 8px; margin-bottom: 6px; font-size: 12.5px;
+  }
+  .chat-msg { margin-bottom: 4px; }
+  .chat-msg b { color: #60a5fa; }
 
-    /* Coordonnées intégrées */
-    .coord-rank {
-      position: absolute;
-      top: 2px;
-      left: 4px;
-      font-size: clamp(8px, 1.5vw, 11px);
-      font-weight: 700;
-      pointer-events: none;
-      opacity: 0.85;
-      line-height: 1;
-    }
-    .coord-file {
-      position: absolute;
-      bottom: 2px;
-      right: 4px;
-      font-size: clamp(8px, 1.5vw, 11px);
-      font-weight: 700;
-      pointer-events: none;
-      opacity: 0.85;
-      line-height: 1;
-    }
-
-    /* Horloges */
-    .clock-active {
-      background: #f59e0b;
-      color: #0f172a;
-      box-shadow: 0 0 16px rgba(245, 158, 11, 0.4);
-    }
-    .clock-low {
-      background: #ef4444 !important;
-      color: #ffffff !important;
-      animation: pulse 1s infinite;
-    }
-    @keyframes pulse { 50% { opacity: 0.75; } }
-
-    /* Scrollbar */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #0f172a; }
-    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: #475569; }
-  </style>
+  #cheat {
+    display: none; background: #1e1b4b; border: 1px solid #6366f1;
+    border-radius: 12px; padding: 12px; margin-top: 12px;
+  }
+  #cheat h3 { margin: 0 0 8px; font-size: 0.95rem; color: #a5b4fc; }
+  .cheat-box {
+    background: #0f172a66; border: 1px solid #4338ca;
+    border-radius: 8px; padding: 8px; margin-bottom: 8px;
+  }
+</style>
 </head>
-<body class="font-sans antialiased p-3 sm:p-5">
+<body>
 
-  <!-- Toast notifications -->
-  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 pointer-events-none"></div>
+<div class="app">
+  <h1>♟ Échecs entre potes</h1>
 
-  <!-- Conteneur principal -->
-  <div class="max-w-6xl mx-auto">
-    <!-- En-tête -->
-    <header class="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-slate-800/80">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-2xl">♟</div>
-        <div>
-          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-tight">Échecs entre potes</h1>
-          <p id="mode-subtitle" class="text-xs text-slate-400">Choisis le mode En ligne ou Local pour commencer</p>
-        </div>
-      </div>
+  <!-- Colonne gauche : Échiquier & Pendules -->
+  <div>
+    <div class="clocks">
+      <div class="clock" id="clock-b"><span>⬛ Noirs</span><span class="time" id="time-b">05:00</span></div>
+      <div class="clock turn" id="clock-w"><span>⬜ Blancs</span><span class="time" id="time-w">05:00</span></div>
+    </div>
 
-      <div class="flex items-center gap-2">
-        <span id="cheat-indicator" class="hidden px-2.5 py-1 rounded-full bg-fuchsia-500/20 border border-fuchsia-500/50 text-fuchsia-300 text-xs font-semibold">
-          🕵️ Mode Secret actif
-        </span>
-        <button id="sound-btn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-semibold border border-slate-700 transition flex items-center gap-1.5" title="Activer / Couper le son">
-          <span id="sound-icon">🔊</span>
-          <span class="hidden sm:inline" id="sound-label">Son</span>
-        </button>
-      </div>
-    </header>
+    <div class="board-wrap">
+      <div id="board"></div>
+      <svg id="arrows" viewBox="0 0 800 800"></svg>
+    </div>
 
-    <!-- Grille responsive 2 colonnes sur desktop -->
-    <main class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+    <div class="status" id="status">En attente d'une partie…</div>
 
-      <!-- COLONNE GAUCHE : Joueurs, Horloges, Échiquier -->
-      <section class="lg:col-span-7 flex flex-col gap-2.5 max-w-[640px] w-full mx-auto">
-
-        <!-- Barre Joueur du HAUT -->
-        <div class="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
-          <div class="flex flex-col min-w-0">
-            <div class="flex items-center gap-2">
-              <span id="top-player-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
-              <span id="top-player-name" class="font-bold text-sm text-white truncate">Noirs</span>
-              <span id="top-advantage" class="text-xs font-bold text-emerald-400"></span>
-            </div>
-            <div id="top-captured" class="text-sm leading-tight text-slate-300 min-h-[18px] tracking-tighter"></div>
-          </div>
-          <div id="top-clock" class="hidden font-mono font-bold text-lg px-3 py-1 rounded-lg bg-slate-800 text-slate-200 min-w-[78px] text-center transition">
-            05:00
-          </div>
-        </div>
-
-        <!-- Échiquier -->
-        <div id="board"></div>
-
-        <!-- Barre Joueur du BAS -->
-        <div class="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
-          <div class="flex flex-col min-w-0">
-            <div class="flex items-center gap-2">
-              <span id="bottom-player-dot" class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
-              <span id="bottom-player-name" class="font-bold text-sm text-white truncate">Blancs</span>
-              <span id="bottom-advantage" class="text-xs font-bold text-emerald-400"></span>
-            </div>
-            <div id="bottom-captured" class="text-sm leading-tight text-slate-300 min-h-[18px] tracking-tighter"></div>
-          </div>
-          <div id="bottom-clock" class="hidden font-mono font-bold text-lg px-3 py-1 rounded-lg bg-slate-800 text-slate-200 min-w-[78px] text-center transition">
-            05:00
-          </div>
-        </div>
-
-        <!-- Statut de la partie -->
-        <div id="status-bar" class="text-center font-bold text-sm sm:text-base py-2.5 px-4 rounded-xl bg-slate-900/90 border border-slate-800 text-amber-300">
-          En attente d'une partie…
-        </div>
-      </section>
-
-      <!-- COLONNE DROITE : Salon, Contrôles, Historique, Mini-Chat, Cheats -->
-      <aside class="lg:col-span-5 flex flex-col gap-4 w-full">
-
-        <!-- Carte 1 : Salon / Connexion -->
-        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl">
-          <div class="flex items-center justify-between mb-3">
-            <h2 class="font-bold text-sm uppercase tracking-wider text-slate-300">Mode &amp; Salon</h2>
-            <select id="time-select" class="bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-amber-500">
-              <option value="0">⏱ Sans limite</option>
-              <option value="180">⏱ 3 min</option>
-              <option value="300">⏱ 5 min</option>
-              <option value="600">⏱ 10 min</option>
-            </select>
-          </div>
-
-          <div class="grid grid-cols-2 gap-2 mb-3">
-            <button id="host-btn" class="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm rounded-xl transition shadow-lg shadow-emerald-600/20">
-              Créer un salon
-            </button>
-            <button id="local-btn" class="py-2.5 px-3 bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm rounded-xl transition shadow-lg shadow-sky-600/20">
-              Jouer en local
-            </button>
-          </div>
-
-          <div class="flex items-center gap-2 mb-2">
-            <div id="pin-display" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl py-2 px-3 text-center font-mono font-extrabold text-amber-400 tracking-[0.35em] text-lg cursor-pointer hover:border-amber-500/60 transition" title="Cliquer pour copier le PIN">
-              ----
-            </div>
-            <input id="pin-input" type="text" maxlength="4" inputmode="numeric" placeholder="PIN"
-              class="w-24 bg-slate-950 border border-slate-700 rounded-xl py-2 px-2 text-center font-mono font-bold text-white tracking-widest text-base focus:outline-none focus:border-amber-500">
-            <button id="join-btn" class="py-2 px-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm rounded-xl transition">
-              Rejoindre
-            </button>
-          </div>
-          <p id="net-status" class="text-xs text-slate-400 text-center">Crée un salon (PIN 4 chiffres) ou lance une partie locale.</p>
-        </div>
-
-        <!-- Carte 2 : Contrôles -->
-        <div class="grid grid-cols-3 gap-2">
-          <button id="flip-btn" class="py-2.5 px-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold text-xs sm:text-sm rounded-xl transition">
-            ⇅ Retourner
-          </button>
-          <button id="undo-btn" class="py-2.5 px-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-semibold text-xs sm:text-sm rounded-xl transition">
-            ↶ Annuler
-          </button>
-          <button id="reset-btn" class="py-2.5 px-2 bg-slate-800 hover:bg-rose-600/80 border border-slate-700 hover:border-rose-500 text-slate-100 font-semibold text-xs sm:text-sm rounded-xl transition">
-            ↻ Nouvelle
-          </button>
-        </div>
-
-        <!-- Carte 3 : Historique des coups -->
-        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl">
-          <h2 class="font-bold text-xs uppercase tracking-wider text-slate-400 mb-2">Historique des coups</h2>
-          <div id="history" class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 h-32 overflow-y-auto font-mono text-xs sm:text-sm text-slate-200 space-y-1">
-            <span class="text-slate-500">Aucun coup joué.</span>
-          </div>
-        </div>
-
-        <!-- Carte 4 : Chat rapide / réactions -->
-        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 shadow-xl">
-          <h2 class="font-bold text-xs uppercase tracking-wider text-slate-400 mb-2">Chat rapide entre potes</h2>
-          <div id="chat-box" class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 h-28 overflow-y-auto text-xs space-y-1.5 mb-2">
-            <div class="text-slate-500 text-center italic">Envoie une réaction ou un message rapide !</div>
-          </div>
-          <div class="flex flex-wrap gap-1.5 mb-2">
-            <button class="quick-chat px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs transition" data-msg="Bien joué !">Bien joué !</button>
-            <button class="quick-chat px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs transition" data-msg="Oups 😅">Oups 😅</button>
-            <button class="quick-chat px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs transition" data-msg="Revanche ?">Revanche ?</button>
-            <button class="quick-chat px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs transition" data-msg="🔥">🔥</button>
-            <button class="quick-chat px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs transition" data-msg="💀">💀</button>
-          </div>
-          <form id="chat-form" class="flex gap-2">
-            <input id="chat-input" type="text" maxlength="80" placeholder="Message court…"
-              class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500">
-            <button type="submit" class="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl transition">
-              Envoyer
-            </button>
-          </form>
-        </div>
-
-        <!-- Carte 5 : Panneau de cheats secrets (CTRL + SHIFT + H) -->
-        <div id="cheat-panel" class="hidden bg-indigo-950/90 border border-fuchsia-500/60 rounded-2xl p-4 shadow-2xl">
-          <div class="flex items-center justify-between mb-2">
-            <h3 class="font-bold text-sm text-fuchsia-300">🕵️ Panneau secret (synchronisé)</h3>
-            <button id="close-cheat-btn" class="text-xs text-slate-400 hover:text-white">✕</button>
-          </div>
-          <div class="flex flex-wrap gap-2 mb-3">
-            <button id="cheat-move-btn" class="flex-1 py-2 px-2 bg-slate-800 hover:bg-fuchsia-700 border border-slate-700 text-white text-xs font-bold rounded-lg transition">
-              Déplacement libre
-            </button>
-            <button id="cheat-del-btn" class="flex-1 py-2 px-2 bg-rose-700/80 hover:bg-rose-600 text-white text-xs font-bold rounded-lg transition">
-              Supprimer pièce
-            </button>
-            <button id="cheat-turn-btn" class="flex-1 py-2 px-2 bg-amber-600 hover:bg-amber-500 text-slate-950 text-xs font-bold rounded-lg transition">
-              Changer tour
-            </button>
-          </div>
-          <div class="flex items-center gap-2">
-            <select id="cheat-promo-select" class="flex-1 bg-slate-950 border border-fuchsia-500/50 text-white text-xs rounded-lg px-2 py-2">
-              <option value="q">Reine (♕)</option>
-              <option value="r">Tour (♖)</option>
-              <option value="b">Fou (♗)</option>
-              <option value="n">Cavalier (♘)</option>
-              <option value="k">Roi (♔)</option>
-            </select>
-            <button id="cheat-promo-btn" class="py-2 px-4 bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-xs font-bold rounded-lg transition">
-              Transformer
-            </button>
-          </div>
-          <p id="cheat-info" class="text-[11px] text-fuchsia-200/80 mt-2">
-            Sélectionne une action puis clique sur l'échiquier. Les modifs sont visibles par les 2 joueurs.
-          </p>
-        </div>
-
-      </aside>
-    </main>
-  </div>
-
-  <!-- Modale de promotion normale -->
-  <div id="promo-modal" class="hidden fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 shadow-2xl max-w-xs w-full text-center">
-      <h3 class="font-bold text-white text-lg mb-3">Promotion du pion</h3>
-      <div id="promo-choices" class="grid grid-cols-4 gap-2"></div>
-      <button id="promo-cancel" class="mt-4 text-xs text-slate-400 hover:text-white underline">Annuler</button>
+    <div class="row" style="justify-content:center">
+      <button class="alt" id="flip">⇅ Retourner</button>
+      <button class="alt" id="undo">↶ Annuler</button>
+      <button class="alt" id="reset">↻ Nouvelle partie</button>
+      <select id="theme" title="Thème">
+        <option value="">Thème Bois</option>
+        <option value="theme-emerald">Thème Émeraude</option>
+        <option value="theme-slate">Thème Ardoise</option>
+      </select>
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script>
-    const $ = id => document.getElementById(id);
-    const game = new Chess();
-    const boardEl = $("board");
-    const PREFIX = "echecs-potes-pin-";
-
-    const GLYPH = {
-      w: { k: "♔", q: "♕", r: "♖", b: "♗", n: "♘", p: "♙" },
-      b: { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" }
-    };
-    const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-
-    // État du jeu
-    let mode = "none"; // "none" | "online" | "local"
-    let peer = null, conn = null;
-    let role = ""; // "w" | "b" | "both"
-    let flipped = false;
-    let selected = null;
-    let lastMove = null; // { from, to }
-    let fenHistory = [game.fen()];
-    let moveHistory = []; // notation algébrique conservée même avec cheats
-    let pendingPromo = null; // { from, to }
-    let soundEnabled = true;
-
-    // Cheats
-    let cheatOpen = false;
-    let cheatMode = null; // null | "move" | "del"
-
-    // Pendules
-    let timeControl = 0; // secondes (0 = illimité)
-    let timeW = 0, timeB = 0;
-    let timerInterval = null;
-    let timedOut = null; // null | "w" | "b"
-
-    // --- AUDIO (Web Audio API) ---
-    let audioCtx = null;
-    function getAudioCtx() {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      return audioCtx;
-    }
-    function playSound(type) {
-      if (!soundEnabled) return;
-      try {
-        const ctx = getAudioCtx();
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-
-        if (type === "move") {
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(220, now);
-          osc.frequency.exponentialRampToValueAtTime(90, now + 0.08);
-          gain.gain.setValueAtTime(0.25, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-          osc.start(now); osc.stop(now + 0.09);
-        } else if (type === "capture") {
-          osc.type = "sawtooth";
-          osc.frequency.setValueAtTime(320, now);
-          osc.frequency.exponentialRampToValueAtTime(70, now + 0.14);
-          gain.gain.setValueAtTime(0.28, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-          osc.start(now); osc.stop(now + 0.15);
-        } else if (type === "check") {
-          osc.type = "sine";
-          osc.frequency.setValueAtTime(520, now);
-          osc.frequency.setValueAtTime(660, now + 0.09);
-          gain.gain.setValueAtTime(0.22, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-          osc.start(now); osc.stop(now + 0.25);
-        } else if (type === "checkmate") {
-          [261.6, 329.6, 392.0, 523.2].forEach((freq, i) => {
-            const o = ctx.createOscillator();
-            const g = ctx.createGain();
-            o.type = "triangle";
-            o.frequency.value = freq;
-            o.connect(g); g.connect(ctx.destination);
-            g.gain.setValueAtTime(0.18, now + i * 0.09);
-            g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.55);
-            o.start(now + i * 0.09); o.stop(now + i * 0.09 + 0.55);
-          });
-        }
-      } catch (_) {}
-    }
-
-    $("sound-btn").onclick = () => {
-      soundEnabled = !soundEnabled;
-      $("sound-icon").textContent = soundEnabled ? "🔊" : "🔇";
-      $("sound-label").textContent = soundEnabled ? "Son" : "Muet";
-    };
-
-    // --- TOAST ---
-    function toast(msg, type = "info") {
-      const el = document.createElement("div");
-      const color = type === "error" ? "bg-rose-600 border-rose-400" :
-                    type === "cheat" ? "bg-fuchsia-700 border-fuchsia-400" :
-                    "bg-slate-800 border-slate-600";
-      el.className = `${color} border text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-xl transition-all duration-300`;
-      el.textContent = msg;
-      $("toast-container").appendChild(el);
-      setTimeout(() => { el.style.opacity = "0"; setTimeout(() => el.remove(), 300); }, 2800);
-    }
-
-    // --- PENDULES ---
-    function fmtTime(sec) {
-      const s = Math.max(0, Math.floor(sec));
-      const m = Math.floor(s / 60);
-      const r = s % 60;
-      return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
-    }
-
-    function stopTimer() {
-      if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-    }
-
-    function startTimer() {
-      stopTimer();
-      if (timeControl <= 0 || game.game_over() || timedOut) return;
-      timerInterval = setInterval(() => {
-        if (game.game_over() || timedOut) { stopTimer(); return; }
-        if (game.turn() === "w") {
-          timeW -= 1;
-          if (timeW <= 0) { timeW = 0; timedOut = "w"; stopTimer(); playSound("checkmate"); }
-        } else {
-          timeB -= 1;
-          if (timeB <= 0) { timeB = 0; timedOut = "b"; stopTimer(); playSound("checkmate"); }
-        }
-        updateClocksUI();
-        if (timedOut) draw();
-      }, 1000);
-    }
-
-    function updateClocksUI() {
-      const show = timeControl > 0;
-      $("top-clock").classList.toggle("hidden", !show);
-      $("bottom-clock").classList.toggle("hidden", !show);
-      if (!show) return;
-
-      const topColor = flipped ? "w" : "b";
-      const botColor = flipped ? "b" : "w";
-      const topTime = topColor === "w" ? timeW : timeB;
-      const botTime = botColor === "w" ? timeW : timeB;
-
-      $("top-clock").textContent = fmtTime(topTime);
-      $("bottom-clock").textContent = fmtTime(botTime);
-
-      const turn = game.turn();
-      const active = !game.game_over() && !timedOut && (mode !== "none");
-      $("top-clock").classList.toggle("clock-active", active && turn === topColor);
-      $("bottom-clock").classList.toggle("clock-active", active && turn === botColor);
-      $("top-clock").classList.toggle("clock-low", topTime <= 20 && topTime > 0);
-      $("bottom-clock").classList.toggle("clock-low", botTime <= 20 && botTime > 0);
-    }
-
-    // --- PIÈCES CAPTURÉES & AVANTAGE ---
-    function updateCapturedAndPlayers() {
-      const startCounts = { p: 8, n: 2, b: 2, r: 2, q: 1 };
-      const count = { w: { p:0, n:0, b:0, r:0, q:0 }, b: { p:0, n:0, b:0, r:0, q:0 } };
-      let matW = 0, matB = 0;
-
-      game.board().forEach(row => row.forEach(p => {
-        if (!p) return;
-        if (p.type !== "k") count[p.color][p.type]++;
-        if (p.color === "w") matW += PIECE_VALUES[p.type];
-        else matB += PIECE_VALUES[p.type];
-      }));
-
-      const capturedByW = [];
-      const capturedByB = [];
-      ["q", "r", "b", "n", "p"].forEach(t => {
-        for (let i = 0; i < Math.max(0, startCounts[t] - count.b[t]); i++) capturedByW.push(GLYPH.b[t]);
-        for (let i = 0; i < Math.max(0, startCounts[t] - count.w[t]); i++) capturedByB.push(GLYPH.w[t]);
-      });
-
-      const advW = matW - matB;
-      const topColor = flipped ? "w" : "b";
-      const botColor = flipped ? "b" : "w";
-
-      $("top-player-name").textContent = topColor === "w" ? "Blancs" : "Noirs";
-      $("bottom-player-name").textContent = botColor === "w" ? "Blancs" : "Noirs";
-
-      $("top-captured").textContent = (topColor === "w" ? capturedByW : capturedByB).join("");
-      $("bottom-captured").textContent = (botColor === "w" ? capturedByW : capturedByB).join("");
-
-      $("top-advantage").textContent = (topColor === "w" && advW > 0) ? `+${advW}` : (topColor === "b" && advW < 0) ? `+${-advW}` : "";
-      $("bottom-advantage").textContent = (botColor === "w" && advW > 0) ? `+${advW}` : (botColor === "b" && advW < 0) ? `+${-advW}` : "";
-
-      const turn = game.turn();
-      $("top-player-dot").className = `w-2.5 h-2.5 rounded-full ${turn === topColor ? "bg-amber-400 shadow-[0_0_8px_#f59e0b]" : "bg-slate-600"}`;
-      $("bottom-player-dot").className = `w-2.5 h-2.5 rounded-full ${turn === botColor ? "bg-amber-400 shadow-[0_0_8px_#f59e0b]" : "bg-slate-600"}`;
-    }
-
-    // --- TROUVER LE ROI EN ÉCHEC ---
-    function findKingSquare(color) {
-      const b = game.board();
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          const p = b[r][c];
-          if (p && p.type === "k" && p.color === color) return "abcdefgh"[c] + (8 - r);
-        }
-      }
-      return null;
-    }
-
-    // --- RENDU DE L'ÉCHIQUIER ---
-    function draw() {
-      boardEl.innerHTML = "";
-      const b = game.board();
-      const rows = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
-      const cols = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
-      const legalTargets = (!cheatMode && selected)
-        ? game.moves({ square: selected, verbose: true }).map(m => m.to)
-        : [];
-      const checkSq = game.in_check() ? findKingSquare(game.turn()) : null;
-
-      rows.forEach((r, ri) => {
-        cols.forEach((c, ci) => {
-          const piece = b[r][c];
-          const sq = "abcdefgh"[c] + (8 - r);
-          const isLight = (r + c) % 2 === 0;
-          const cell = document.createElement("div");
-          cell.className = "sq " + (isLight ? "light" : "dark");
-          if (lastMove && (sq === lastMove.from || sq === lastMove.to)) cell.classList.add("last-move");
-          if (selected === sq) cell.classList.add("selected");
-          if (checkSq === sq) cell.classList.add("in-check");
-          if (cheatMode) cell.classList.add("cheat-mode");
-          cell.dataset.sq = sq;
-
-          // Coordonnées intégrées dans les cases de bordure
-          if (ci === 0) {
-            const rank = document.createElement("span");
-            rank.className = "coord-rank";
-            rank.textContent = 8 - r;
-            cell.appendChild(rank);
-          }
-          if (ri === 7) {
-            const file = document.createElement("span");
-            file.className = "coord-file";
-            file.textContent = "abcdefgh"[c];
-            cell.appendChild(file);
-          }
-
-          // Indicateurs coups légaux
-          if (legalTargets.includes(sq)) {
-            const dot = document.createElement("div");
-            dot.className = piece ? "legal-ring" : "legal-dot";
-            cell.appendChild(dot);
-          }
-
-          // Pièce Unicode
-          if (piece) {
-            const pEl = document.createElement("span");
-            pEl.className = `piece piece-${piece.color}`;
-            pEl.textContent = GLYPH[piece.color][piece.type];
-            pEl.draggable = true;
-            pEl.addEventListener("dragstart", e => {
-              if (!canInteractWithPiece(piece)) { e.preventDefault(); return; }
-              selected = sq;
-              e.dataTransfer.setData("text/plain", sq);
-            });
-            cell.appendChild(pEl);
-          }
-
-          // Clic & Drag-and-Drop
-          cell.addEventListener("click", () => handleSquareClick(sq));
-          cell.addEventListener("dragover", e => { e.preventDefault(); cell.classList.add("drag-over"); });
-          cell.addEventListener("dragleave", () => cell.classList.remove("drag-over"));
-          cell.addEventListener("drop", e => {
-            e.preventDefault();
-            cell.classList.remove("drag-over");
-            const fromSq = e.dataTransfer.getData("text/plain");
-            if (fromSq && fromSq !== sq) attemptMove(fromSq, sq);
-          });
-
-          boardEl.appendChild(cell);
-        });
-      });
-
-      updateCapturedAndPlayers();
-      updateClocksUI();
-      updateStatusUI();
-      updateHistoryUI();
-    }
-
-    function canInteractWithPiece(piece) {
-      if (cheatMode === "move" || cheatMode === "del") return true;
-      if (mode === "none" || game.game_over() || timedOut) return false;
-      if (role === "both") return piece.color === game.turn();
-      return piece.color === role && game.turn() === role;
-    }
-
-    function handleSquareClick(sq) {
-      // Cheat : suppression
-      if (cheatMode === "del") {
-        if (game.get(sq)) {
-          game.remove(sq);
-          pushCheatState(`Pièce supprimée en ${sq}`);
-        }
-        return;
-      }
-
-      // Cheat : déplacement libre
-      if (cheatMode === "move") {
-        if (selected) {
-          if (selected !== sq) {
-            const p = game.get(selected);
-            if (p) {
-              game.remove(selected);
-              game.put(p, sq);
-              lastMove = { from: selected, to: sq };
-              selected = null;
-              pushCheatState(`Déplacement libre : ${lastMove.from} → ${sq}`);
-              return;
-            }
-          }
-          selected = null;
-          draw();
-        } else if (game.get(sq)) {
-          selected = sq;
-          draw();
-        }
-        return;
-      }
-
-      // Jeu normal
-      if (mode === "none" || game.game_over() || timedOut) return;
-      if (role !== "both" && game.turn() !== role) return;
-
-      const piece = game.get(sq);
-      if (selected) {
-        if (selected === sq) { selected = null; draw(); return; }
-        const moved = attemptMove(selected, sq);
-        if (moved) return;
-      }
-
-      selected = (piece && canInteractWithPiece(piece)) ? sq : null;
-      draw();
-    }
-
-    function attemptMove(from, to) {
-      // Cheat déplacement libre par drag & drop
-      if (cheatMode === "move") {
-        const p = game.get(from);
-        if (p) {
-          game.remove(from);
-          game.put(p, to);
-          lastMove = { from, to };
-          selected = null;
-          pushCheatState(`Déplacement libre : ${from} → ${to}`);
-          return true;
-        }
-        return false;
-      }
-
-      // Vérifier promotion normale
-      const piece = game.get(from);
-      const isPromo = piece && piece.type === "p" &&
-        ((piece.color === "w" && to[1] === "8") || (piece.color === "b" && to[1] === "1"));
-
-      if (isPromo) {
-        const legal = game.moves({ square: from, verbose: true }).some(m => m.to === to);
-        if (legal) {
-          pendingPromo = { from, to };
-          openPromoModal(piece.color);
-          return true;
-        }
-      }
-
-      const m = game.move({ from, to, promotion: "q" });
-      if (!m) return false;
-
-      afterNormalMove(m);
-      return true;
-    }
-
-    function afterNormalMove(m) {
-      selected = null;
-      lastMove = { from: m.from, to: m.to };
-      fenHistory.push(game.fen());
-      moveHistory.push(m.san);
-      startTimer();
-
-      if (game.in_checkmate()) playSound("checkmate");
-      else if (game.in_check()) playSound("check");
-      else if (m.captured) playSound("capture");
-      else playSound("move");
-
-      sendState();
-      draw();
-    }
-
-    // --- MODALE PROMOTION ---
-    function openPromoModal(color) {
-      const box = $("promo-choices");
-      box.innerHTML = "";
-      ["q", "r", "b", "n"].forEach(type => {
-        const btn = document.createElement("button");
-        btn.className = "aspect-square bg-slate-800 hover:bg-amber-500/30 border border-slate-600 rounded-xl flex items-center justify-center text-4xl transition";
-        btn.innerHTML = `<span class="piece-${color}">${GLYPH[color][type]}</span>`;
-        btn.onclick = () => {
-          $("promo-modal").classList.add("hidden");
-          const m = game.move({ from: pendingPromo.from, to: pendingPromo.to, promotion: type });
-          pendingPromo = null;
-          if (m) afterNormalMove(m);
-        };
-        box.appendChild(btn);
-      });
-      $("promo-modal").classList.remove("hidden");
-    }
-    $("promo-cancel").onclick = () => {
-      $("promo-modal").classList.add("hidden");
-      pendingPromo = null;
-      selected = null;
-      draw();
-    };
-
-    // --- STATUT & HISTORIQUE ---
-    function updateStatusUI() {
-      let msg = "";
-      if (timedOut) {
-        msg = `⏱ Temps écoulé ! ${timedOut === "w" ? "Noirs" : "Blancs"} gagnent.`;
-      } else if (game.in_checkmate()) {
-        msg = `🏆 Échec et mat ! ${game.turn() === "w" ? "Noirs" : "Blancs"} gagnent.`;
-      } else if (game.in_draw()) {
-        msg = "🤝 Partie nulle.";
-      } else if (mode === "none") {
-        msg = "En attente d'une partie…";
-      } else {
-        const turnTxt = game.turn() === "w" ? "Aux blancs" : "Aux noirs";
-        msg = turnTxt + (game.in_check() ? " — ⚠️ ÉCHEC" : "");
-        if (mode === "online") msg += (game.turn() === role ? " · À toi" : " · À ton pote");
-      }
-      $("status-bar").textContent = msg;
-    }
-
-    function updateHistoryUI() {
-      const box = $("history");
-      if (!moveHistory.length) {
-        box.innerHTML = '<span class="text-slate-500">Aucun coup joué.</span>';
-        return;
-      }
-      let html = "";
-      for (let i = 0; i < moveHistory.length; i += 2) {
-        const num = i / 2 + 1;
-        html += `<div class="flex gap-2 px-1 rounded hover:bg-slate-800/70">
-          <span class="text-slate-500 w-7">${num}.</span>
-          <span class="w-16 font-semibold">${moveHistory[i]}</span>
-          <span class="w-16 font-semibold text-slate-300">${moveHistory[i + 1] || ""}</span>
-        </div>`;
-      }
-      box.innerHTML = html;
-      box.scrollTop = box.scrollHeight;
-    }
-
-    // --- RÉSEAU (PeerJS) ---
-    function sendState(extra = {}) {
-      if (mode === "online" && conn && conn.open) {
-        conn.send({
-          type: "state",
-          fen: game.fen(),
-          fenHistory,
-          moveHistory,
-          lastMove,
-          timeControl,
-          timeW,
-          timeB,
-          timedOut,
-          ...extra
-        });
-      }
-    }
-
-    function wireConnection() {
-      conn.on("open", () => {
-        $("net-status").textContent = "Connecté ! La partie commence.";
-        $("mode-subtitle").textContent = `En ligne · Tu joues les ${role === "w" ? "Blancs" : "Noirs"}`;
-        toast("Connecté avec ton pote !");
-        if (role === "w") sendState();
-        else conn.send({ type: "hello" });
-        startTimer();
-        draw();
-      });
-
-      conn.on("data", d => {
-        if (d.type === "state") {
-          game.load(d.fen);
-          fenHistory = d.fenHistory || [d.fen];
-          moveHistory = d.moveHistory || [];
-          lastMove = d.lastMove || null;
-          if (typeof d.timeControl === "number") timeControl = d.timeControl;
-          if (typeof d.timeW === "number") timeW = d.timeW;
-          if (typeof d.timeB === "number") timeB = d.timeB;
-          timedOut = d.timedOut || null;
-          selected = null;
-          if (d.cheatMsg) toast(`🕵️ ${d.cheatMsg}`, "cheat");
-          else if (!d.silent) playSound(game.in_checkmate() ? "checkmate" : game.in_check() ? "check" : "move");
-          startTimer();
-          draw();
-        } else if (d.type === "chat") {
-          appendChat(d.from, d.text, false);
-        }
-      });
-
-      conn.on("close", () => {
-        $("net-status").textContent = "Connexion fermée.";
-        toast("L'adversaire s'est déconnecté.", "error");
-        stopTimer();
-      });
-    }
-
-    $("host-btn").onclick = () => {
-      if (peer) peer.destroy();
-      const pin = String(Math.floor(1000 + Math.random() * 9000));
-      mode = "online";
-      role = "w";
-      flipped = false;
-      resetBoardState();
-      peer = new Peer(PREFIX + pin);
-      peer.on("open", () => {
-        $("pin-display").textContent = pin;
-        $("net-status").textContent = `Envoie le PIN ${pin} à ton pote. Tu joues les blancs.`;
-        $("mode-subtitle").textContent = `Salon ${pin} · En attente d'un invité…`;
-        toast(`Salon créé ! PIN : ${pin}`);
-        draw();
-      });
-      peer.on("connection", c => {
-        if (conn) conn.close();
-        conn = c;
-        wireConnection();
-      });
-      peer.on("error", e => {
-        $("net-status").textContent = "Erreur : " + e.type;
-        toast("Erreur réseau : " + e.type, "error");
-      });
-    };
-
-    $("join-btn").onclick = () => {
-      const pin = $("pin-input").value.trim();
-      if (!/^\d{4}$/.test(pin)) return toast("Entre un PIN valide à 4 chiffres.", "error");
-      if (peer) peer.destroy();
-      mode = "online";
-      role = "b";
-      flipped = true;
-      peer = new Peer();
-      peer.on("open", () => {
-        $("pin-display").textContent = pin;
-        $("net-status").textContent = `Connexion au salon ${pin}…`;
-        conn = peer.connect(PREFIX + pin);
-        wireConnection();
-      });
-      peer.on("error", e => {
-        $("net-status").textContent = "Connexion impossible : " + e.type;
-        toast("Salon introuvable ou erreur.", "error");
-      });
-    };
-
-    $("pin-display").onclick = () => {
-      const pin = $("pin-display").textContent.trim();
-      if (!/^\d{4}$/.test(pin)) return;
-      const tmp = document.createElement("textarea");
-      tmp.value = pin;
-      document.body.appendChild(tmp);
-      tmp.select();
-      document.execCommand("copy");
-      tmp.remove();
-      toast(`PIN ${pin} copié !`);
-    };
-
-    $("local-btn").onclick = () => {
-      if (peer) { peer.destroy(); peer = null; conn = null; }
-      mode = "local";
-      role = "both";
-      flipped = false;
-      $("pin-display").textContent = "LOCAL";
-      $("net-status").textContent = "Mode local 2 joueurs actif sur cet écran.";
-      $("mode-subtitle").textContent = "Local · 2 joueurs sur le même écran";
-      resetBoardState();
-      startTimer();
-      draw();
-      toast("Partie locale lancée !");
-    };
-
-    // --- CONTRÔLES ---
-    function resetBoardState() {
-      game.reset();
-      fenHistory = [game.fen()];
-      moveHistory = [];
-      lastMove = null;
-      selected = null;
-      timedOut = null;
-      timeControl = parseInt($("time-select").value, 10) || 0;
-      timeW = timeControl;
-      timeB = timeControl;
-      stopTimer();
-    }
-
-    $("time-select").onchange = () => {
-      if (moveHistory.length === 0) {
-        timeControl = parseInt($("time-select").value, 10) || 0;
-        timeW = timeControl;
-        timeB = timeControl;
-        draw();
-      }
-    };
-
-    $("flip-btn").onclick = () => { flipped = !flipped; draw(); };
-
-    $("undo-btn").onclick = () => {
-      if (fenHistory.length <= 1) return;
-      fenHistory.pop();
-      if (moveHistory.length) moveHistory.pop();
-      game.load(fenHistory[fenHistory.length - 1]);
-      lastMove = null;
-      selected = null;
-      timedOut = null;
-      sendState({ silent: true });
-      draw();
-    };
-
-    $("reset-btn").onclick = () => {
-      resetBoardState();
-      if (mode !== "none") startTimer();
-      sendState({ silent: true });
-      draw();
-      toast("Nouvelle partie !");
-    };
-
-    // --- CHAT RAPIDE ---
-    function appendChat(author, text, isMe) {
-      const box = $("chat-box");
-      if (box.querySelector("div.italic")) box.innerHTML = "";
-      const row = document.createElement("div");
-      row.className = isMe ? "text-right" : "text-left";
-      row.innerHTML = `<span class="inline-block px-2.5 py-1 rounded-xl ${isMe ? "bg-amber-500/25 text-amber-200" : "bg-slate-800 text-slate-200"}">
-        <strong class="opacity-75">${author}:</strong> ${text.replace(/</g, "&lt;")}
-      </span>`;
-      box.appendChild(row);
-      box.scrollTop = box.scrollHeight;
-    }
-
-    function sendChat(text) {
-      const clean = text.trim();
-      if (!clean) return;
-      const author = mode === "online" ? (role === "w" ? "Blancs" : "Noirs") : (game.turn() === "w" ? "Blancs" : "Noirs");
-      appendChat("Moi", clean, true);
-      if (mode === "online" && conn && conn.open) {
-        conn.send({ type: "chat", from: author, text: clean });
-      }
-    }
-
-    document.querySelectorAll(".quick-chat").forEach(btn => {
-      btn.onclick = () => sendChat(btn.dataset.msg);
+  <!-- Colonne droite : Mode, Connexion, Historique, Chat & Cheats -->
+  <div>
+    <div class="panel">
+      <div class="row" style="margin-bottom:8px; justify-content:space-between">
+        <strong>Mode de jeu</strong>
+        <select id="game-mode">
+          <option value="online">En ligne (PIN)</option>
+          <option value="local">Local (2 joueurs)</option>
+          <option value="bot">Solo vs Bot</option>
+        </select>
+      </div>
+
+      <div id="online-controls">
+        <div class="row" style="justify-content:space-between; margin-bottom:6px">
+          <div class="row">
+            <button id="host">Créer</button>
+            <span id="code" class="pin-badge">----</span>
+          </div>
+          <div class="row">
+            <input id="room" class="pin" maxlength="4" placeholder="PIN 4 ch." inputmode="numeric">
+            <button id="join">Rejoindre</button>
+          </div>
+        </div>
+        <div class="small" id="net">Crée un salon pour obtenir un PIN à 4 chiffres.</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="small"><strong>Historique des coups</strong></div>
+      <div id="history">Aucun coup joué.</div>
+    </div>
+
+    <div class="panel">
+      <div class="small" style="margin-bottom:4px"><strong>Chat rapide</strong></div>
+      <div id="chat-log"></div>
+      <div class="row">
+        <input id="chat-input" placeholder="Message..." style="flex:1">
+        <button id="chat-send">Envoyer</button>
+      </div>
+      <div class="small" style="margin-top:6px">Clic droit glissé sur l'échiquier : tracer une flèche.</div>
+    </div>
+
+    <!-- Panneau de cheats secret (CTRL + SHIFT + H) -->
+    <div id="cheat">
+      <h3>🕵️ Panneau secret (synchronisé)</h3>
+
+      <!-- Sélecteur direct par liste déroulante -->
+      <div class="cheat-box">
+        <div class="small" style="margin-bottom:5px;color:#e0e7ff"><strong>Modifier ou supprimer une pièce</strong></div>
+        <div class="row" style="margin-bottom:6px">
+          <select id="cheat-piece-list" style="flex:1"></select>
+        </div>
+        <div class="row">
+          <select id="cheat-new-color">
+            <option value="w">Blanc</option>
+            <option value="b">Noir</option>
+          </select>
+          <select id="cheat-new-type">
+            <option value="q">Reine</option>
+            <option value="r">Tour</option>
+            <option value="b">Fou</option>
+            <option value="n">Cavalier</option>
+            <option value="p">Pion</option>
+            <option value="k">Roi</option>
+          </select>
+          <button id="cheat-apply-list" class="success">Modifier</button>
+          <button id="cheat-del-list" class="danger">Suppr.</button>
+        </div>
+      </div>
+
+      <!-- Modes d'interaction -->
+      <div class="cheat-box">
+        <div class="row">
+          <button id="mode-move" class="alt">Dépl. libre</button>
+          <button id="mode-swap" class="alt">Échanger</button>
+          <button id="mode-place" class="alt">Poser pièce</button>
+          <button id="mode-del" class="danger">Suppr. clic</button>
+        </div>
+      </div>
+
+      <!-- Actions rapides sur le plateau -->
+      <div class="cheat-box">
+        <div class="row">
+          <button id="switch-turn" class="alt">Changer tour</button>
+          <button id="invert-colors" class="alt">Inverser couleurs</button>
+          <button id="queen-army" class="alt">Armée de Dames</button>
+          <button id="armageddon" class="danger">Armageddon</button>
+        </div>
+      </div>
+
+      <!-- Contrôle du temps & fin de partie -->
+      <div class="cheat-box">
+        <div class="row" style="margin-bottom:6px">
+          <button id="time-w-plus" class="alt">+30s Blancs</button>
+          <button id="time-b-plus" class="alt">+30s Noirs</button>
+          <button id="freeze-clock" class="alt">Geler chrono</button>
+        </div>
+        <div class="row">
+          <button id="force-win-w" class="success">Victoire Blancs</button>
+          <button id="force-win-b" class="success">Victoire Noirs</button>
+          <button id="force-draw" class="alt">Nulle</button>
+        </div>
+      </div>
+
+      <div class="small" id="cheat-info">Sélectionne une action.</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const game = new Chess();
+const board = $("board");
+const arrowsSvg = $("arrows");
+const glyph = {
+  w: { k:"♔", q:"♕", r:"♖", b:"♗", n:"♘", p:"♙" },
+  b: { k:"♚", q:"♛", r:"♜", b:"♝", n:"♞", p:"♟" }
+};
+const pieceNames = { k:"Roi", q:"Reine", r:"Tour", b:"Fou", n:"Cavalier", p:"Pion" };
+const PREFIX = "echecs-potes-pin-";
+
+let peer, conn, role = "", flipped = false, selected = null, lastMove = null;
+let mode = "online"; // online | local | bot
+let fenHistory = [game.fen()];
+let timeW = 300, timeB = 300, clockFrozen = false, forcedResult = null;
+let cheatOpen = false, cheatMode = null; // null | move | swap | place | del
+let arrowStart = null, arrows = [];
+
+// Audio simple (Web Audio API)
+function beep(freq = 440, dur = 0.08) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.frequency.value = freq; o.type = "triangle";
+    g.gain.setValueAtTime(0.12, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    o.start(); o.stop(ctx.currentTime + dur);
+  } catch (e) {}
+}
+
+function say(t) { $("net").textContent = t; }
+function addChat(sender, text) {
+  const div = document.createElement("div");
+  div.className = "chat-msg";
+  div.innerHTML = `<b>${sender} :</b> ${text.replace(/</g,"&lt;")}`;
+  $("chat-log").appendChild(div);
+  $("chat-log").scrollTop = $("chat-log").scrollHeight;
+}
+
+function sendState(extra = {}) {
+  if (conn && conn.open) {
+    conn.send({
+      fen: game.fen(),
+      fenHistory,
+      timeW, timeB, clockFrozen, forcedResult,
+      ...extra
     });
-    $("chat-form").onsubmit = e => {
-      e.preventDefault();
-      sendChat($("chat-input").value);
-      $("chat-input").value = "";
+  }
+}
+
+function fmtTime(s) {
+  s = Math.max(0, Math.floor(s));
+  return `${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;
+}
+
+function updateClocks() {
+  $("time-w").textContent = fmtTime(timeW);
+  $("time-b").textContent = fmtTime(timeB);
+  $("clock-w").classList.toggle("turn", game.turn() === "w" && !forcedResult && !game.game_over());
+  $("clock-b").classList.toggle("turn", game.turn() === "b" && !forcedResult && !game.game_over());
+}
+
+setInterval(() => {
+  if (clockFrozen || forcedResult || game.game_over() || game.history().length === 0) return;
+  if (game.turn() === "w") timeW = Math.max(0, timeW - 1);
+  else timeB = Math.max(0, timeB - 1);
+  updateClocks();
+}, 1000);
+
+function refreshCheatPieceList() {
+  const sel = $("cheat-piece-list");
+  const prev = sel.value;
+  sel.innerHTML = "";
+  const a = game.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = a[r][c];
+      if (!p) continue;
+      const sq = "abcdefgh"[c] + (8 - r);
+      const opt = document.createElement("option");
+      opt.value = sq;
+      opt.textContent = `${glyph[p.color][p.type]} ${pieceNames[p.type]} ${p.color==="w"?"Blanc":"Noir"} (${sq})`;
+      sel.appendChild(opt);
+    }
+  }
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function drawArrows() {
+  arrowsSvg.innerHTML = `<defs><marker id="ah" markerWidth="6" markerHeight="6" refX="4" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="rgba(250,204,21,0.85)"/></marker></defs>`;
+  for (const [from, to] of arrows) {
+    const pos = sq => {
+      let c = "abcdefgh".indexOf(sq[0]), r = 8 - parseInt(sq[1]);
+      if (flipped) { c = 7 - c; r = 7 - r; }
+      return [c * 100 + 50, r * 100 + 50];
     };
+    const [x1, y1] = pos(from), [x2, y2] = pos(to);
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("x1", x1); line.setAttribute("y1", y1);
+    line.setAttribute("x2", x2); line.setAttribute("y2", y2);
+    line.setAttribute("stroke", "rgba(250,204,21,0.85)");
+    line.setAttribute("stroke-width", "12");
+    line.setAttribute("stroke-linecap", "round");
+    line.setAttribute("marker-end", "url(#ah)");
+    arrowsSvg.appendChild(line);
+  }
+}
 
-    // --- PANNEAU DE CHEATS SECRETS (CTRL + SHIFT + H) ---
-    function pushCheatState(msg) {
-      fenHistory.push(game.fen());
-      moveHistory.push("★");
-      sendState({ cheatMsg: msg });
-      toast(`🕵️ ${msg}`, "cheat");
-      $("cheat-info").textContent = msg;
-      draw();
-    }
+function draw() {
+  board.innerHTML = "";
+  const a = game.board();
+  const rows = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+  const cols = flipped ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
 
-    function toggleCheatPanel() {
-      cheatOpen = !cheatOpen;
-      $("cheat-panel").classList.toggle("hidden", !cheatOpen);
-      $("cheat-indicator").classList.toggle("hidden", !cheatOpen);
-      if (!cheatOpen) setCheatMode(null);
-    }
-
-    function setCheatMode(m) {
-      cheatMode = cheatMode === m ? null : m;
-      $("cheat-move-btn").classList.toggle("ring-2", cheatMode === "move");
-      $("cheat-move-btn").classList.toggle("ring-fuchsia-400", cheatMode === "move");
-      $("cheat-del-btn").classList.toggle("ring-2", cheatMode === "del");
-      $("cheat-del-btn").classList.toggle("ring-fuchsia-400", cheatMode === "del");
-      $("cheat-info").textContent =
-        cheatMode === "move" ? "Mode déplacement libre : clique (ou glisse) une pièce vers n'importe quelle case." :
-        cheatMode === "del" ? "Mode suppression : clique sur une pièce pour la retirer." :
-        "Sélectionne une action puis clique sur l'échiquier.";
-      draw();
-    }
-
-    document.addEventListener("keydown", e => {
-      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "h") {
-        e.preventDefault();
-        toggleCheatPanel();
+  rows.forEach((r, ri) => {
+    cols.forEach((c, ci) => {
+      const piece = a[r][c];
+      const sq = "abcdefgh"[c] + (8 - r);
+      const s = document.createElement("div");
+      const isLast = lastMove && (lastMove.from === sq || lastMove.to === sq);
+      s.className = "sq " + ((r + c) % 2 ? "dark" : "light")
+        + (selected === sq ? " sel" : "")
+        + (isLast ? " last-move" : "");
+      if (ci === 0) s.innerHTML += `<span class="coord coord-r">${8-r}</span>`;
+      if (ri === 7) s.innerHTML += `<span class="coord coord-c">${"abcdefgh"[c]}</span>`;
+      if (piece) s.innerHTML += `<span class="piece">${glyph[piece.color][piece.type]}</span>`;
+      if (!cheatMode && selected && game.moves({ square: selected, verbose: true }).some(m => m.to === sq)) {
+        s.classList.add("hint");
       }
+      s.onclick = () => onSquareClick(sq);
+      s.oncontextmenu = e => e.preventDefault();
+      s.onmousedown = e => { if (e.button === 2) arrowStart = sq; };
+      s.onmouseup = e => {
+        if (e.button === 2 && arrowStart && arrowStart !== sq) {
+          arrows.push([arrowStart, sq]); drawArrows();
+        }
+        arrowStart = null;
+      };
+      board.appendChild(s);
     });
-    $("close-cheat-btn").onclick = toggleCheatPanel;
-    $("cheat-move-btn").onclick = () => setCheatMode("move");
-    $("cheat-del-btn").onclick = () => setCheatMode("del");
+  });
 
-    $("cheat-turn-btn").onclick = () => {
-      const parts = game.fen().split(" ");
-      parts[1] = parts[1] === "w" ? "b" : "w";
-      game.load(parts.join(" "));
-      pushCheatState(`Tour forcé aux ${game.turn() === "w" ? "Blancs" : "Noirs"}`);
-    };
+  let msg = forcedResult ? forcedResult
+    : timeW === 0 ? "Temps écoulé ! Noirs gagnent."
+    : timeB === 0 ? "Temps écoulé ! Blancs gagnent."
+    : game.in_checkmate() ? "Échec et mat ! " + (game.turn() === "w" ? "Noirs" : "Blancs") + " gagnent."
+    : game.in_draw() ? "Partie nulle."
+    : (game.turn() === "w" ? "Aux blancs" : "Aux noirs") + (game.in_check() ? " — ÉCHEC !" : "");
+  $("status").textContent = msg + (mode === "online" && role ? (game.turn() === role ? " · À toi" : " · À ton pote") : "");
 
-    $("cheat-promo-btn").onclick = () => {
-      if (!selected) return toast("Clique d'abord sur une pièce à transformer.", "error");
-      const p = game.get(selected);
-      if (!p) return toast("Aucune pièce sur cette case.", "error");
-      const type = $("cheat-promo-select").value;
-      game.remove(selected);
-      game.put({ type, color: p.color }, selected);
-      pushCheatState(`Pièce en ${selected} transformée en ${GLYPH[p.color][type]}`);
-    };
+  const hist = game.history();
+  if (!hist.length) $("history").textContent = "Aucun coup joué.";
+  else {
+    let lines = [];
+    for (let i = 0; i < hist.length; i += 2) lines.push(`${i/2 + 1}. ${hist[i]} ${hist[i+1] || ""}`);
+    $("history").textContent = lines.join("   ");
+    $("history").scrollTop = $("history").scrollHeight;
+  }
+  updateClocks();
+  drawArrows();
+  refreshCheatPieceList();
+}
 
+function canMoveNow() {
+  if (forcedResult || game.game_over() || timeW === 0 || timeB === 0) return false;
+  if (mode === "online") return role && game.turn() === role;
+  if (mode === "bot") return game.turn() === "w";
+  return true;
+}
+
+function maybeBotMove() {
+  if (mode !== "bot" || game.turn() !== "b" || game.game_over() || forcedResult) return;
+  setTimeout(() => {
+    const moves = game.moves({ verbose: true });
+    if (!moves.length) return;
+    const captures = moves.filter(m => m.captured);
+    const chosen = captures.length ? captures[Math.floor(Math.random() * captures.length)] : moves[Math.floor(Math.random() * moves.length)];
+    lastMove = game.move(chosen);
+    fenHistory.push(game.fen());
+    beep(320, 0.08);
     draw();
-  </script>
+  }, 380);
+}
+
+function onSquareClick(sq) {
+  arrows = []; drawArrows();
+
+  // Modes cheats au clic
+  if (cheatMode === "del") {
+    if (game.get(sq)) { game.remove(sq); fenHistory.push(game.fen()); sendState(); draw(); }
+    return;
+  }
+  if (cheatMode === "place") {
+    game.put({ color: $("cheat-new-color").value, type: $("cheat-new-type").value }, sq);
+    fenHistory.push(game.fen()); sendState(); draw();
+    return;
+  }
+  if (cheatMode === "move") {
+    if (selected) {
+      if (selected !== sq && game.get(selected)) {
+        const p = game.get(selected);
+        game.remove(selected); game.put(p, sq);
+        fenHistory.push(game.fen()); selected = null; sendState(); draw(); return;
+      }
+      selected = null; draw();
+    } else if (game.get(sq)) { selected = sq; draw(); }
+    return;
+  }
+  if (cheatMode === "swap") {
+    if (selected) {
+      if (selected !== sq) {
+        const p1 = game.get(selected), p2 = game.get(sq);
+        game.remove(selected); game.remove(sq);
+        if (p1) game.put(p1, sq);
+        if (p2) game.put(p2, selected);
+        fenHistory.push(game.fen()); selected = null; sendState(); draw(); return;
+      }
+      selected = null; draw();
+    } else if (game.get(sq)) { selected = sq; draw(); }
+    return;
+  }
+
+  // Jeu normal
+  if (!canMoveNow()) return;
+  const piece = game.get(sq);
+  if (selected) {
+    const m = game.move({ from: selected, to: sq, promotion: "q" });
+    if (m) {
+      lastMove = m;
+      selected = null;
+      fenHistory.push(game.fen());
+      beep(m.captured ? 580 : 440, 0.08);
+      sendState(); draw();
+      maybeBotMove();
+      return;
+    }
+  }
+  const myColor = mode === "online" ? role : game.turn();
+  selected = (piece && piece.color === myColor) ? sq : null;
+  draw();
+}
+
+// Changement de mode
+$("game-mode").onchange = e => {
+  mode = e.target.value;
+  $("online-controls").style.display = mode === "online" ? "block" : "none";
+  if (mode !== "online") { role = ""; flipped = false; }
+  draw();
+};
+
+$("theme").onchange = e => {
+  document.body.className = e.target.value;
+};
+
+// PeerJS Online
+$("host").onclick = () => {
+  if (peer) peer.destroy();
+  const pin = String(Math.floor(1000 + Math.random() * 9000));
+  role = "w"; flipped = false;
+  peer = new Peer(PREFIX + pin);
+  peer.on("open", () => {
+    $("code").textContent = pin;
+    say(`Salon créé ! PIN : ${pin}. Tu joues les blancs.`);
+  });
+  peer.on("connection", c => { if (conn) conn.close(); conn = c; wire(); });
+  peer.on("error", e => say("Erreur : " + e.type));
+};
+
+$("join").onclick = () => {
+  const pin = $("room").value.trim();
+  if (!/^\d{4}$/.test(pin)) return say("Entre un PIN valide à 4 chiffres.");
+  if (peer) peer.destroy();
+  role = "b"; flipped = true;
+  peer = new Peer();
+  peer.on("open", () => { conn = peer.connect(PREFIX + pin); wire(); });
+  peer.on("error", e => say("Connexion impossible : " + e.type));
+};
+
+function wire() {
+  conn.on("open", () => {
+    say("Connecté ! La partie commence.");
+    if (role === "w") sendState();
+    else conn.send({ hello: true });
+  });
+  conn.on("data", d => {
+    if (d.chat) addChat(d.sender || "Pote", d.chat);
+    if (d.fen) {
+      game.load(d.fen);
+      if (d.fenHistory) fenHistory = d.fenHistory;
+      if (typeof d.timeW === "number") timeW = d.timeW;
+      if (typeof d.timeB === "number") timeB = d.timeB;
+      if (typeof d.clockFrozen === "boolean") clockFrozen = d.clockFrozen;
+      forcedResult = d.forcedResult || null;
+      selected = null; draw();
+    }
+  });
+  conn.on("close", () => say("Connexion fermée."));
+  draw();
+}
+
+// Chat
+function sendChat() {
+  const txt = $("chat-input").value.trim();
+  if (!txt) return;
+  addChat("Moi", txt);
+  if (conn && conn.open) conn.send({ chat: txt, sender: role === "w" ? "Blancs" : "Noirs" });
+  $("chat-input").value = "";
+}
+$("chat-send").onclick = sendChat;
+$("chat-input").onkeydown = e => { if (e.key === "Enter") sendChat(); };
+
+// Contrôles partie
+$("flip").onclick = () => { flipped = !flipped; draw(); };
+$("undo").onclick = () => {
+  if (fenHistory.length <= 1) return;
+  fenHistory.pop();
+  game.load(fenHistory[fenHistory.length - 1]);
+  forcedResult = null; selected = null;
+  sendState(); draw();
+};
+$("reset").onclick = () => {
+  game.reset(); fenHistory = [game.fen()];
+  timeW = 300; timeB = 300; clockFrozen = false; forcedResult = null;
+  selected = null; lastMove = null; arrows = [];
+  sendState(); draw();
+};
+
+// Cheats secrets : CTRL + SHIFT + H
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "h") {
+    e.preventDefault();
+    cheatOpen = !cheatOpen;
+    $("cheat").style.display = cheatOpen ? "block" : "none";
+    if (!cheatOpen) setCheatMode(null);
+  }
+});
+
+function setCheatMode(m) {
+  cheatMode = cheatMode === m ? null : m;
+  ["move","swap","place","del"].forEach(k => $("mode-"+k).classList.toggle("active", cheatMode === k));
+  $("cheat-info").textContent =
+    cheatMode === "move" ? "Déplacement libre : clique une pièce puis sa destination." :
+    cheatMode === "swap" ? "Échange : clique deux pièces pour les inverser." :
+    cheatMode === "place" ? "Pose : clique une case pour y poser la pièce choisie." :
+    cheatMode === "del" ? "Suppression : clique une pièce pour la retirer." :
+    "Sélectionne une action.";
+  draw();
+}
+
+$("mode-move").onclick = () => setCheatMode("move");
+$("mode-swap").onclick = () => setCheatMode("swap");
+$("mode-place").onclick = () => setCheatMode("place");
+$("mode-del").onclick = () => setCheatMode("del");
+
+$("cheat-apply-list").onclick = () => {
+  const sq = $("cheat-piece-list").value;
+  if (!sq) return;
+  game.put({ color: $("cheat-new-color").value, type: $("cheat-new-type").value }, sq);
+  fenHistory.push(game.fen()); sendState(); draw();
+  $("cheat-info").textContent = `Pièce en ${sq} modifiée.`;
+};
+
+$("cheat-del-list").onclick = () => {
+  const sq = $("cheat-piece-list").value;
+  if (!sq) return;
+  game.remove(sq);
+  fenHistory.push(game.fen()); sendState(); draw();
+  $("cheat-info").textContent = `Pièce en ${sq} supprimée.`;
+};
+
+$("switch-turn").onclick = () => {
+  const parts = game.fen().split(" ");
+  parts[1] = parts[1] === "w" ? "b" : "w";
+  game.load(parts.join(" "));
+  fenHistory.push(game.fen()); sendState(); draw();
+};
+
+$("invert-colors").onclick = () => {
+  const a = game.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = a[r][c];
+      if (!p) continue;
+      const sq = "abcdefgh"[c] + (8 - r);
+      game.put({ color: p.color === "w" ? "b" : "w", type: p.type }, sq);
+    }
+  }
+  fenHistory.push(game.fen()); sendState(); draw();
+};
+
+$("queen-army").onclick = () => {
+  const turn = game.turn();
+  const a = game.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = a[r][c];
+      if (p && p.color === turn && p.type === "p") {
+        game.put({ color: turn, type: "q" }, "abcdefgh"[c] + (8 - r));
+      }
+    }
+  }
+  fenHistory.push(game.fen()); sendState(); draw();
+};
+
+$("armageddon").onclick = () => {
+  const a = game.board();
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = a[r][c];
+      if (p && p.type !== "k") game.remove("abcdefgh"[c] + (8 - r));
+    }
+  }
+  fenHistory.push(game.fen()); sendState(); draw();
+};
+
+$("time-w-plus").onclick = () => { timeW += 30; sendState(); updateClocks(); };
+$("time-b-plus").onclick = () => { timeB += 30; sendState(); updateClocks(); };
+$("freeze-clock").onclick = () => {
+  clockFrozen = !clockFrozen;
+  $("freeze-clock").classList.toggle("active", clockFrozen);
+  sendState();
+};
+
+$("force-win-w").onclick = () => { forcedResult = "Victoire des Blancs !"; sendState(); draw(); };
+$("force-win-b").onclick = () => { forcedResult = "Victoire des Noirs !"; sendState(); draw(); };
+$("force-draw").onclick = () => { forcedResult = "Partie nulle !"; sendState(); draw(); };
+
+draw();
+</script>
 </body>
 </html>
