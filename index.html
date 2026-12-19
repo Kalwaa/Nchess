@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Échecs Club — En ligne, Bots Elo, Entraîneur & Problèmes</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">♟ Échecs <span>Club</span></div>
+  <nav>
+    <button class="active" data-tab="play">Jouer</button>
+    <button data-tab="bots">Bots</button>
+    <button data-tab="puzzles">Problèmes</button>
+    <button data-tab="coach">Entraîneur</button>
+    <button data-tab="leaderboard">Classement</button>
+    <button data-tab="profile">Profil</button>
+  </nav>
+  <div class="user-pill">
+    <span id="nav-user">Invité</span>
+    <span class="elo-badge" id="nav-elo">0 Elo</span>
+    <button class="alt btn-sm" id="open-auth">Connexion</button>
+  </div>
+</header>
+
+<main>
+  <!-- VUE JOUER -->
+  <section class="view active" id="view-play">
+    <div class="play-grid">
+      <div>
+        <div class="clocks">
+          <div class="clock" id="clock-b"><span>⬛ <span id="name-b">Noirs</span></span><span class="time" id="time-b">05:00</span></div>
+          <div class="clock turn" id="clock-w"><span>⬜ <span id="name-w">Blancs</span></span><span class="time" id="time-w">05:00</span></div>
+        </div>
+        <div class="board-wrap">
+          <div id="board"></div>
+          <svg id="arrows" viewBox="0 0 800 800"></svg>
+        </div>
+        <div class="status-bar" id="status">En attente d'une partie…</div>
+        <div class="row center">
+          <button class="alt" id="flip">⇅ Retourner</button>
+          <button class="alt" id="undo">↶ Annuler</button>
+          <button class="alt" id="reset">↻ Nouvelle partie</button>
+          <button class="danger" id="resign">🏳 Abandonner</button>
+          <select id="theme" title="Thème de l'échiquier">
+            <option value="">Bois</option>
+            <option value="theme-emerald">Émeraude</option>
+            <option value="theme-slate">Ardoise</option>
+            <option value="theme-midnight">Minuit</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="row between mb-8">
+            <strong>Mode de jeu</strong>
+            <select id="game-mode">
+              <option value="online">En ligne (PIN)</option>
+              <option value="local">Local (2 joueurs)</option>
+              <option value="bot">Solo vs Bot</option>
+            </select>
+          </div>
+          <div id="bot-quick-select" style="display:none;margin-bottom:8px" class="row between">
+            <span class="small">Bot actif : <b id="active-bot-label">Lucas (600 Elo)</b></span>
+            <button class="alt btn-sm" id="go-bots-tab">Changer de bot</button>
+          </div>
+          <div id="online-controls">
+            <div class="row between mb-6">
+              <div class="row">
+                <button id="host">Créer</button>
+                <span id="code" class="pin-badge">----</span>
+              </div>
+              <div class="row">
+                <input id="room" class="pin" maxlength="4" placeholder="PIN" inputmode="numeric">
+                <button id="join">Rejoindre</button>
+              </div>
+            </div>
+            <div class="small" id="net">Crée un salon pour obtenir un PIN à 4 chiffres.</div>
+          </div>
+          <div class="row between" style="margin-top:8px">
+            <span class="small">Cadence</span>
+            <select id="time-control">
+              <option value="180">Blitz 3 min</option>
+              <option value="300" selected>Rapide 5 min</option>
+              <option value="600">Classique 10 min</option>
+              <option value="0">Sans chrono</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Historique des coups</h3>
+          <div id="history">Aucun coup joué.</div>
+        </div>
+
+        <div class="card">
+          <h3>Chat rapide</h3>
+          <div id="chat-log"></div>
+          <div class="row">
+            <input id="chat-input" placeholder="Message..." style="flex:1">
+            <button id="chat-send">Envoyer</button>
+          </div>
+          <div class="small mt-6">Clic droit glissé : tracer une flèche. Raccourci : <b>CTRL + SHIFT + H</b>.</div>
+        </div>
+
+        <!-- MODE DÉVELOPPEUR (protégé par mot de passe caché) -->
+        <div id="dev-panel">
+          <h3>🛠️ Mode développeur (synchronisé)</h3>
+          <div class="dev-box">
+            <div class="small mb-6" style="color:#e0e7ff"><strong>Modifier ou supprimer une pièce</strong></div>
+            <div class="row mb-6">
+              <select id="dev-piece-list" style="flex:1"></select>
+            </div>
+            <div class="row">
+              <select id="dev-new-color"><option value="w">Blanc</option><option value="b">Noir</option></select>
+              <select id="dev-new-type">
+                <option value="q">Reine</option><option value="r">Tour</option>
+                <option value="b">Fou</option><option value="n">Cavalier</option>
+                <option value="p">Pion</option><option value="k">Roi</option>
+              </select>
+              <button id="dev-apply-list" class="success">Modifier</button>
+              <button id="dev-del-list" class="danger">Suppr.</button>
+            </div>
+          </div>
+          <div class="dev-box">
+            <div class="row">
+              <button id="mode-move" class="alt">Dépl. libre</button>
+              <button id="mode-swap" class="alt">Échanger</button>
+              <button id="mode-place" class="alt">Poser</button>
+              <button id="mode-del" class="danger">Suppr. clic</button>
+            </div>
+          </div>
+          <div class="dev-box">
+            <div class="row">
+              <button id="switch-turn" class="alt">Tour</button>
+              <button id="invert-colors" class="alt">Inverser</button>
+              <button id="queen-army" class="alt">Armée Dames</button>
+              <button id="armageddon" class="danger">Armageddon</button>
+            </div>
+          </div>
+          <div class="dev-box">
+            <div class="row mb-6">
+              <button id="time-w-plus" class="alt">+30s B</button>
+              <button id="time-b-plus" class="alt">+30s N</button>
+              <button id="freeze-clock" class="alt">Geler</button>
+            </div>
+            <div class="row">
+              <button id="force-win-w" class="success">Victoire B</button>
+              <button id="force-win-b" class="success">Victoire N</button>
+              <button id="force-draw" class="alt">Nulle</button>
+            </div>
+          </div>
+          <div class="small" id="dev-info">Sélectionne une action.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VUE BOTS AVEC ELO -->
+  <section class="view" id="view-bots">
+    <div class="card">
+      <h2>🤖 Bots d'entraînement (classés par Elo)</h2>
+      <p class="small">Choisis ton adversaire. Les parties contre les bots ne modifient pas ton Elo officiel du classement.</p>
+      <div class="grid-cards" id="bots-grid"></div>
+    </div>
+  </section>
+
+  <!-- VUE PROBLÈMES (PUZZLES) -->
+  <section class="view" id="view-puzzles">
+    <div class="play-grid">
+      <div>
+        <div class="board-wrap">
+          <div id="puzzle-board" class="board"></div>
+        </div>
+        <div class="status-bar" id="puzzle-status">Trouve le meilleur coup !</div>
+      </div>
+      <div>
+        <div class="card">
+          <div class="row between mb-8">
+            <h2 style="margin:0" id="puzzle-title">Problème #1</h2>
+            <span class="elo-badge" id="puzzle-rating">400 Elo</span>
+          </div>
+          <p class="small" id="puzzle-theme">Thème : Mat en 1</p>
+          <p id="puzzle-desc" style="margin-top:6px"></p>
+          <div class="row mt-10">
+            <button id="puzzle-hint" class="alt">💡 Indice</button>
+            <button id="puzzle-reset" class="alt">↻ Recommencer</button>
+            <button id="puzzle-next">Suivant →</button>
+          </div>
+          <div class="small mt-10" id="puzzle-progress">Résolus : 0</div>
+        </div>
+        <div class="card">
+          <h3>Liste des problèmes</h3>
+          <div id="puzzle-list" class="row"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VUE ENTRAÎNEUR 100% GRATUIT -->
+  <section class="view" id="view-coach">
+    <div class="card">
+      <h2>🎓 Entraîneur 100 % gratuit</h2>
+      <p class="small">Analyse automatiquement ta partie en cours, détecte les erreurs de base et consulte nos leçons rapides sans aucun abonnement.</p>
+      <div class="row mt-10">
+        <button id="coach-analyze-btn">🔍 Analyser la partie en cours</button>
+      </div>
+      <div id="coach-report" class="coach-report mt-10">
+        Joue quelques coups dans l'onglet <b>Jouer</b> puis clique sur <b>Analyser</b> pour obtenir un bilan matériel, des conseils tactiques et des idées de coups.
+      </div>
+    </div>
+    <div class="grid-cards" id="coach-lessons"></div>
+  </section>
+
+  <!-- VUE CLASSEMENT -->
+  <section class="view" id="view-leaderboard">
+    <div class="card">
+      <div class="row between mb-8">
+        <h2 style="margin:0">🏆 Classement Elo (départ à 0)</h2>
+        <span class="small">Sauvegardé localement dans ce navigateur · Parties contre bots exclues</span>
+      </div>
+      <table>
+        <thead>
+          <tr><th>#</th><th>Joueur</th><th>Elo</th><th>V / N / D</th><th>Winrate</th></tr>
+        </thead>
+        <tbody id="leaderboard-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- VUE PROFIL -->
+  <section class="view" id="view-profile">
+    <div class="card" id="profile-card"></div>
+    <div class="card">
+      <h3>Dernières parties</h3>
+      <div id="match-history" class="small">Aucune partie enregistrée.</div>
+    </div>
+  </section>
+</main>
+
+<!-- MODAL CONNEXION / INSCRIPTION -->
+<div class="modal-bg" id="auth-modal">
+  <div class="modal">
+    <div class="row between mb-10">
+      <h2 style="margin:0" id="auth-title">Connexion</h2>
+      <button class="alt btn-sm" id="close-auth">✕</button>
+    </div>
+    <input id="auth-user" placeholder="Nom d'utilisateur" autocomplete="username">
+    <input id="auth-pass" type="password" placeholder="Mot de passe" autocomplete="current-password">
+    <div class="small" id="auth-msg" style="min-height:18px;margin-bottom:8px;color:#fca5a5"></div>
+    <button id="auth-submit" style="width:100%;margin-bottom:8px">Se connecter</button>
+    <button class="alt" id="auth-toggle" style="width:100%;font-size:13px">Pas de compte ? Créer un compte</button>
+  </div>
+</div>
+
+<!-- MODAL MOT DE PASSE MODE DÉVELOPPEUR -->
+<div class="modal-bg" id="dev-auth-modal">
+  <div class="modal">
+    <div class="row between mb-10">
+      <h2 style="margin:0">Accès Mode développeur</h2>
+      <button class="alt btn-sm" id="close-dev-auth">✕</button>
+    </div>
+    <p class="small" style="margin-top:0">Entre le mot de passe caché pour déverrouiller le panneau.</p>
+    <input id="dev-pass-input" type="password" placeholder="Mot de passe secret">
+    <div class="small" id="dev-auth-msg" style="min-height:18px;margin-bottom:8px;color:#fca5a5"></div>
+    <button id="dev-auth-submit" style="width:100%">Déverrouiller</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="bots.js"></script>
+<script src="puzzles.js"></script>
+<script src="coach.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
